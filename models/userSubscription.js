@@ -1,0 +1,55 @@
+const { DataTypes } = require("sequelize");
+const sequelize = require("../config/database");
+const staticFrequency = require("../static/frequency");
+
+const userSubscription = sequelize.define("UserSubscription", {
+    "id": {
+        "type": DataTypes.STRING,
+        "allowNull": false,
+        "primaryKey": true
+    },
+    "userId": {
+        "type": DataTypes.STRING,
+        "allowNull": false
+    },
+    "subscriptionId": {
+        "type": DataTypes.STRING,
+        "allowNull": true
+    },
+    "activeDate": {
+        "type": DataTypes.DATE,
+        "allowNull": true
+    },
+    "expireDate": {
+        "type": DataTypes.DATE,
+        "allowNull": true
+    },
+    "durationInDays": {
+        "type": DataTypes.INTEGER,
+        "allowNull": true
+    },
+    "status": {
+        "type": DataTypes.STRING,
+        "allowNull": true,
+        "validate": {
+            "isIn": [[staticFrequency?.UPCOMING, staticFrequency?.ACTIVE, staticFrequency?.EXPIRE]]
+        }
+    },
+    "expire": {
+        "type": DataTypes.BOOLEAN,
+        "allowNull": true,
+        "defaultValue": false
+    },
+    "createdAt": {
+        "type": DataTypes.DATE,
+        "allowNull": true
+    },
+    "updatedAt": {
+        "type": DataTypes.DATE,
+        "allowNull": true
+    }
+}, {
+    "timestamps": false
+});
+
+module.exports = userSubscription;
