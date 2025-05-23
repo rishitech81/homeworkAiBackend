@@ -4,13 +4,20 @@ const UserToken = require("./userToken");
 const Subscription = require("./subscription");
 const Otp = require("./otp");
 const ChatHistory = require("./chatHistory");
+const ChatData = require("./chatData");
 const Subject = require("./subject");
+const UserSubject = require("./userSubject");
 
 // Define associations here
-User.hasMany(UserSubscription, { "foreignKey": "userId", "as": "userSubscription" });
-ChatHistory.belongsTo(User, { "foreignKey": "userId", "as": "user" });
-UserSubscription.belongsTo(Subscription, { "foreignKey": "subscriptionId", "as": "subscription" });
-User.hasMany(ChatHistory, { "foreignKey": "userId", "as": "userPrompt" });
+ChatHistory.belongsTo(User, { "foreignKey": "userId", "as": "User" });
+ChatHistory.belongsTo(UserSubject, { "foreignKey": "subjectId", "as": "UserSubject" });
+ChatHistory.hasMany(ChatData, { "foreignKey": "chatId", "as": "ChatData" });
+UserSubscription.belongsTo(Subscription, { "foreignKey": "subscriptionId", "as": "Subscription" });
+User.hasMany(UserSubscription, { "foreignKey": "userId", "as": "UserSubscription" });
+User.hasMany(ChatData, { "foreignKey": "userId", "as": "ChatData" });
+User.hasMany(UserSubject, { "foreignKey": "userId", "as": "UserSubject" });
+
+
 
 // Export all models
 module.exports = {
@@ -20,5 +27,7 @@ module.exports = {
   Subscription,
   Otp,
   ChatHistory,
-  Subject
+  ChatData,
+  Subject,
+  UserSubject
 };

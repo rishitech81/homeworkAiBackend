@@ -1,6 +1,7 @@
 const { DataTypes } = require("sequelize");
 const sequelize = require("../config/database");
 const staticUser = require("../static/user");
+const staticProvider = require("../static/provider");
 
 const user = sequelize.define("User", {
     "id": {
@@ -18,24 +19,15 @@ const user = sequelize.define("User", {
     },
     "password": {
         "type": DataTypes.STRING,
-        "allowNull": true,
-    },
-    "googleId": {
-        type: DataTypes.STRING,
-        "allowNull": true
-    },
-    "facebookId": {
-        type: DataTypes.STRING,
-        "allowNull": true
-    },
-    "appleId": {
-        type: DataTypes.STRING,
         "allowNull": true
     },
     "provider": {
-        type: DataTypes.STRING,
-        "allowNull": true
-    }, // "google", "facebook", "apple"
+        "type": DataTypes.STRING,
+        "allowNull": true,
+        "validate": {
+            "isIn": [[staticProvider?.GOOGLE, staticProvider?.APPLE, staticProvider?.FACEBOOK]]
+        }
+    },
     "contactNumber": {
         "type": DataTypes.STRING,
         "allowNull": true
@@ -60,7 +52,10 @@ const user = sequelize.define("User", {
         "allowNull": true,
         "defaultValue": true
     },
-
+    "verifyOtp": {
+        "type": DataTypes.BOOLEAN,
+        "defaultValue": false
+    },
     "createdAt": {
         "type": DataTypes.DATE,
         "allowNull": true

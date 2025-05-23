@@ -1,5 +1,6 @@
 //REGISTRATION MESSAGE
 module.exports = {
+    "INVALID_GOOGLE_TOKEN": "Invalid Google token.",
     "VALIDATION_FAILED": "Validation failed.",
     "PROVIDE_ALL_DATA": "Please provide all required data.",
     "SOMETHING_WENT_WRONG": "Something went wrong.",
@@ -13,6 +14,8 @@ module.exports = {
 
     "EMAIL_EXIST": "This email is already exist.",
     "EMAIL_NOT_EXIST": "This email is not exist.",
+    "NAME_EXIST": "This user name is already exist.",
+    "NAME_NOT_EXIST": "This user name is not exist.",
     "CONTACT_NO_EXIST": "This contact number is already exist.",
     "CONTACT_NO_NOT_EXIST": "This contact number is not exist.",
     "REGISTRATION_SUCCESS": "User registration successful.",
@@ -28,12 +31,14 @@ module.exports = {
     "USER_ARE_FOUND": "Users are found.",
     "OLD_PASSWORD_NOT_MATCH": "Old password not match.",
     "NEW_PASSWORD_AND_CONFIRM_PASSWORD_NOT_SAME": "New password and confirm password are not same.",
-    "OLD_PASSWORD_AND_NEW_PASSWORD_ARE_SAME": "Old password and new password are same.",
+    "OLD_PASSWORD_AND_NEW_PASSWORD_ARE_SAME": "New password should be different from the existing password.",
     "PASSWORD_UPDATE": "Password update successful.",
     "PASSWORD_NOT_UPDATE": "Password not update.",
+    "USER_NOT_ACTIVE": "User is not active.",
 
     "OTP_SEND": "OTP send successfully.",
     "OTP_NOT_SEND": "OTP not send.",
+    "OTP_NOT_VERIFY": "OTP not verified, OTP send successfully.",
 
     "PROVIDE_EMAIL_OTP": "Please provide email and OTP.",
     "PROVIDE_EMAIL": "Please provide email.",
@@ -42,6 +47,7 @@ module.exports = {
     "OTP_MATCH": "OTP match.",
 
     "PROVIDE_EMAIL_NEW_CONFIRM_PASSWORD": "Provide email, new password and confirm password.",
+    "PROVIDE_PASSWORD": "Provide password.",
     "PROVIDE_NEW_PASSWORD": "Provide new password.",
     "PROVIDE_CONFIRM_PASSWORD": "Provide confirm password.",
 
@@ -70,8 +76,11 @@ module.exports = {
     "CHAT_NOT_FOUND": "Chat history not found.",
     "PROMPTS_ARE_FOUND": "Prompts are found.",
     "PROMPTS_ARE_NOT_FOUND": "Prompts are not found.",
+    "PROMPT_FOUND": "Prompt found.",
+    "PROMPT_NOT_FOUND": "Prompt not found.",
     "CHAT_SAVE": "Chat save.",
     "CHAT_NOT_SAVE": "Chat not save.",
+    "FAILED_TO_GENERATE_ANSWER": "Failed to generate answer.",
 
     //SUBJECT
     "SUBJECT_EXIST": "This subject already exist.",
@@ -86,4 +95,7 @@ module.exports = {
     "SUBJECT_NOT_FOUND": "Subject not found.",
     "SUBJECT_DELETE": "Subject delete successfully.",
     "SUBJECT_NOT_DELETE": "Subject not delete.",
+
+    "USER_NOT_PURCHASE_SUBSCRIPTION":"User not purchase any subscription.",
+    "USER_PURCHASE_SUBSCRIPTION":"User purchase subscription.",
 };

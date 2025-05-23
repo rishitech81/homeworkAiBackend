@@ -4,14 +4,15 @@ const crypto = require("crypto");
 const bcrypt = require("bcrypt")
 const jwt = require("jsonwebtoken");
 const excelJS = require("exceljs");
-
+const axios = require("axios");
+const { OAuth2Client } = require("google-auth-library");
 const staticMessage = require("../static/message");
 const staticStatus = require("../static/status");
 const staticStatusCode = require("../static/statusCode");
 const staticUser = require("../static/user");
 const staticFrequency = require("../static/frequency");
-
-const { User, UserToken, UserSubscription, Otp, ChatHistory, Subscription } = require("../models/indexModel");
+const staticProvider = require("../static/provider");
+const { User, UserToken, UserSubscription, Otp, ChatHistory, Subscription, UserSubject, ChatData } = require("../models/indexModel");
 
 const env = require("dotenv");
 env.config();
@@ -19,7 +20,7 @@ const envAccessToken = process.env.ACCESS_TOKEN;
 const envRefreshToken = process.env.REFRESH_TOKEN;
 
 const { sendEmail } = require("../static/function/mailSend");
-const { validateUser } = require("../middleware/validation");
+const { validateUser, validateUserPassword } = require("../middleware/validation");
 const { generateOTP } = require("../static/function/generateOtp");
 const { generateFourDigitOTP } = require("../static/function/fourDigitOtp");
 
@@ -43,6 +44,32 @@ const isExistEmail = async (email) => {
     }
 };
 
+const isExistName = async (req, res) => {
+    try {
+        const name = req?.body?.userName;
+        const existUserName = await User.findOne({ "where": { "name": name } });
+        if (existUserName && Object?.keys(existUserName)?.length > staticStatus?.ZERO) {
+            return res.status(staticStatusCode?.ok)
+                .json({
+                    "status": staticStatus?.TRUE,
+                    "message": staticMessage?.NAME_EXIST
+                });
+        } else {
+            return res.status(staticStatusCode?.ok)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.NAME_NOT_EXIST
+                });
+        }
+    } catch (error) {
+        return {
+            "status": staticStatus.FALSE,
+            "message": `${error}`
+        };
+    }
+};
+
+//For admin & user
 const registration = async (req, res) => {
     try {
         const id = crypto.randomBytes(6).toString("hex");
@@ -57,67 +84,80 @@ const registration = async (req, res) => {
             "userType": req?.body?.userType || userType,
             "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
         };
-
+        // if (data?.password) {
         const validation = await validateUser(data);
         if (validation?.status === staticStatus.FALSE) {
             return res.status(staticStatusCode?.badRequest)
                 .json({
                     "status": staticStatus.FALSE,
+                    "isSignUp": staticStatus?.TRUE,
                     "message": validation.message
                 });
         } else {
-            const existEmail = await isExistEmail(data.email);
-            if (existEmail?.status !== staticStatus?.FALSE) {
-                return res.status(staticStatusCode?.ok)
+            const validationPassword = await validateUserPassword({ "password": data?.password });
+            if (validationPassword?.status === staticStatus.FALSE) {
+                return res.status(staticStatusCode?.badRequest)
                     .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.EMAIL_EXIST
+                        "status": staticStatus.FALSE,
+                        "isSignUp": staticStatus?.TRUE,
+                        "message": validationPassword.message
                     });
             } else {
-                const salt = 10;
-                const hashPassword = await bcrypt.hash(data?.password, salt);
-                if (hashPassword) {
-                    delete data["password"];
-                    Object.assign(data, { "password": hashPassword });
-                    if (data?.userType === staticUser?.ADMIN) {
-                        const userCreate = await User.create(data);
-                        if (userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
-                            return res.status(staticStatusCode?.ok)
-                                .json({
-                                    "status": staticStatus.TRUE,
-                                    "message": staticMessage.REGISTRATION_SUCCESS
-                                });
-                        } else {
-                            return res.status(staticStatusCode?.ok)
-                                .json({
-                                    "status": staticStatus.FALSE,
-                                    "message": staticMessage.REGISTRATION_NOT_SUCCESS
-                                });
-                        }
-                    } else {
-                        const otp = await generateFourDigitOTP();
-                        const expiresAt = moment().add(2, "minutes").toDate(); // 2 minutes from now
-                        const [otpRecord, created] = await Otp.findOrCreate({
-                            "where": { "email": data?.email },
-                            "defaults": {
-                                "id": crypto.randomBytes(6).toString("hex"),
-                                "userId": data?.id,
-                                "email": data?.email,
-                                "otp": otp,
-                                "expiresAt": expiresAt,
-                                "createdAt": moment().format("YYYY-MM-DD HH:mm:ss"),
-                            },
+                const existEmail = await isExistEmail(data.email);
+                if (existEmail?.status !== staticStatus?.FALSE) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isSignUp": staticStatus?.TRUE,
+                            "message": staticMessage?.EMAIL_EXIST
                         });
-                        if (!created) {
-                            await otpRecord.update({
-                                "otp": otp,
-                                "expiresAt": expiresAt,
-                                "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                } else {
+                    const salt = 10;
+                    const hashPassword = await bcrypt.hash(data?.password, salt);
+                    if (hashPassword) {
+                        delete data["password"];
+                        Object.assign(data, { "password": hashPassword });
+                        if (data?.userType === staticUser?.ADMIN) {
+                            const userCreate = await User.create(data);
+                            if (userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
+                                return res.status(staticStatusCode?.ok)
+                                    .json({
+                                        "status": staticStatus.TRUE,
+                                        "isSignUp": staticStatus?.TRUE,
+                                        "message": staticMessage.REGISTRATION_SUCCESS
+                                    });
+                            } else {
+                                return res.status(staticStatusCode?.ok)
+                                    .json({
+                                        "status": staticStatus.FALSE,
+                                        "isSignUp": staticStatus?.TRUE,
+                                        "message": staticMessage.REGISTRATION_NOT_SUCCESS
+                                    });
+                            }
+                        } else {
+                            const otp = await generateFourDigitOTP();
+                            const expiresAt = moment().add(2, "minutes").toDate(); // 2 minutes from now
+                            const [otpRecord, created] = await Otp.findOrCreate({
+                                "where": { "email": data?.email },
+                                "defaults": {
+                                    "id": crypto.randomBytes(6).toString("hex"),
+                                    "userId": data?.id,
+                                    "email": data?.email,
+                                    "otp": otp,
+                                    "expiresAt": expiresAt,
+                                    "createdAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                                },
                             });
-                        }
+                            if (!created) {
+                                await otpRecord.update({
+                                    "otp": otp,
+                                    "expiresAt": expiresAt,
+                                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                                });
+                            }
 
-                        const subject = "Dear sir/ma'am your otp";
-                        const message = `Hi ${data?.name},
+                            const subject = "Dear sir/ma'am your otp";
+                            const message = `Hi ${data?.name},
                             <br>
                             Your One-Time Password (OTP) for accessing the AI Admin Panel is:
                             <br>
@@ -129,35 +169,48 @@ const registration = async (req, res) => {
                             <br>
                             Thank you,
                             AI Admin Team.`;
-                        const emailSend = await sendEmail(subject, message, data?.email);
-                        const userCreate = await User.create(data);
-                        if (emailSend?.status === staticStatus?.TRUE && userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
-                            return res.status(staticStatusCode?.ok)
-                                .json({
-                                    "status": staticStatus?.TRUE,
-                                    "message": staticMessage?.OTP_SEND
-                                });
-                        } else {
-                            return res.status(staticStatusCode?.badRequest)
-                                .json({
-                                    "status": staticStatus?.FALSE,
-                                    "message": staticMessage?.OTP_NOT_SEND
-                                });
+                            const emailSend = await sendEmail(subject, message, data?.email);
+                            const userCreate = await User.create(data);
+                            if (emailSend?.status === staticStatus?.TRUE && userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
+                                return res.status(staticStatusCode?.ok)
+                                    .json({
+                                        "status": staticStatus?.TRUE,
+                                        "isSignUp": staticStatus?.TRUE,
+                                        "message": staticMessage?.OTP_SEND
+                                    });
+                            } else {
+                                return res.status(staticStatusCode?.badRequest)
+                                    .json({
+                                        "status": staticStatus?.FALSE,
+                                        "isSignUp": staticStatus?.TRUE,
+                                        "message": staticMessage?.OTP_NOT_SEND
+                                    });
+                            }
                         }
+                    } else {
+                        return res.status(staticStatusCode?.InternalServerError)
+                            .json({
+                                "status": staticStatus.FALSE,
+                                "isSignUp": staticStatus?.TRUE,
+                                "message": staticMessage.SOMETHING_WENT_WRONG
+                            });
                     }
-                } else {
-                    return res.status(staticStatusCode?.InternalServerError)
-                        .json({
-                            "status": staticStatus.FALSE,
-                            "message": staticMessage.SOMETHING_WENT_WRONG
-                        });
                 }
             }
         }
+        // } else {
+        //     return res.status(staticStatusCode?.badRequest)
+        //         .json({
+        //             "status": staticStatus.FALSE,
+        //             "isSignUp": staticStatus?.TRUE,
+        //             "message": staticMessage.PROVIDE_PASSWORD
+        //         });
+        // }
     } catch (error) {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
+                "isSignUp": staticStatus?.TRUE,
                 "message": `${error}`
             });
     }
@@ -166,9 +219,9 @@ const registration = async (req, res) => {
 const existEmailOrPassword = async (data) => {
     try {
         const emailOrPasswordExist = await User.findOne({ "where": { "email": data?.email } }, { "_id": 0, "email": 1, "password": 1 });
-        if (emailOrPasswordExist && Object?.keys(emailOrPasswordExist)?.length > staticStatus?.ZERO) {
+        if (emailOrPasswordExist && Object?.keys(emailOrPasswordExist)?.length > staticStatus?.ZERO && emailOrPasswordExist?.password !== null) {
             let passwordCompare = await bcrypt.compare(data?.password, emailOrPasswordExist?.password);
-            if (passwordCompare === staticStatus?.TRUE) {
+            if (passwordCompare) {
                 return {
                     "status": staticStatus?.TRUE,
                     "message": staticMessage?.LOGIN_SUCCESS
@@ -192,7 +245,7 @@ const existEmailOrPassword = async (data) => {
         };
     }
 };
-
+//For admin
 const adminLogin = async (req, res) => {
     try {
         const loginData = {
@@ -289,103 +342,502 @@ const adminLogin = async (req, res) => {
             });
     }
 };
-
+//for user
+const verifyGoogleToken = async (token) => {
+    try {
+        const client = new OAuth2Client(token);
+        const ticket = await client.verifyIdToken({
+            "idToken": token
+        });
+        const payload = ticket.getPayload();
+        return { "status": true, payload };
+    } catch (error) {
+        return { "status": false, "error": error.message };
+    }
+};
+//For user
 const userLogin = async (req, res) => {
     try {
-        const loginData = {
-            "email": req?.body?.email,
-            "password": req?.body?.password
-        };
-        const typeUser = await User.findOne({ "where": { "email": loginData?.email, "userType": staticUser?.USER } });
-        if (typeUser) {
-            const findEmail = await isExistEmail(loginData?.email);
-            if (findEmail?.status === staticStatus?.FALSE) {
-                return res.status(staticStatusCode?.ok)
+        const provider = req?.body?.provider?.toLowerCase();
+        if (provider === staticProvider?.GOOGLE) {
+            const token = req?.body?.token;
+            const verifyResult = await verifyGoogleToken(token);
+            if (!verifyResult.status) {
+                return res.status(staticStatusCode?.unauthorized)
                     .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.WRONG_EMAIL_OR_PASSWORD
+                        "status": staticStatus.FALSE,
+                        "isLogin": staticStatus?.TRUE,
+                        "message": staticMessage?.INVALID_GOOGLE_TOKEN
                     });
-            } else {
-                const checkEmailOrPassword = await existEmailOrPassword(loginData);
-                if (checkEmailOrPassword?.status === staticStatus?.TRUE) {
-                    const payload = {
-                        "id": findEmail?.id,
-                        "name": findEmail?.name,
-                        "email": findEmail?.email,
-                        "userType": findEmail?.userType
-                    };
-                    const accessTokenSecret = jwt.sign(payload, envAccessToken, {});
-                    if (!accessTokenSecret && Object.keys(accessTokenSecret).length < staticStatus?.ZERO) {
-                        return res.status(staticStatusCode?.ok)
-                            .json({
-                                "status": staticStatus?.FALSE,
-                                "message": staticMessage?.LOGIN_FAILED
-                            });
-                    }
+            }
 
-                    const refreshTokenSecret = jwt.sign(payload, envRefreshToken, {});
-                    if (!refreshTokenSecret && Object.keys(refreshTokenSecret).length < staticStatus?.ZERO) {
+            const email = req?.body?.email || verifyResult?.payload?.email;
+            const findEmailData = await isExistEmail(email);
+            if (findEmailData?.status === staticStatus?.FALSE) {
+                const id = crypto.randomBytes(6).toString("hex");
+                const data = {
+                    "id": id,
+                    "name": req?.body?.userName || verifyResult?.payload?.name,
+                    "email": email,
+                    "contactNumber": req?.body?.contactNumber,
+                    "address": req?.body?.address,
+                    "userType": staticUser?.USER,
+                    "provider": provider,
+                    "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                };
+                const userCreate = await User.create(data);
+                if (userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
+                    const findEmail = await User.findOne({ "where": { "email": email } });
+                    if (!findEmail) {
                         return res.status(staticStatusCode?.ok)
                             .json({
                                 "status": staticStatus?.FALSE,
+                                "isLogin": staticStatus?.TRUE,
                                 "message": staticMessage?.LOGIN_FAILED
                             });
-                    }
+                    } else {
+                        const payload = {
+                            "id": findEmail?.id,
+                            "name": findEmail?.name,
+                            "email": findEmail?.email,
+                            "userType": findEmail?.userType
+                        };
+                        const accessTokenSecret = jwt.sign(payload, envAccessToken, {});
+                        if (!accessTokenSecret && Object.keys(accessTokenSecret).length < staticStatus?.ZERO) {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.FALSE,
+                                    "isLogin": staticStatus?.TRUE,
+                                    "message": staticMessage?.LOGIN_FAILED
+                                });
+                        }
 
-                    const userTokenData = await UserToken.findOne({ "where": { "id": findEmail?.id } });
-                    if (userTokenData && Object.keys(userTokenData).length > staticStatus?.ZERO) {
-                        await UserToken.destroy({ "where": { "id": findEmail?.id } });
-                    }
-                    const addUserToken = await UserToken.create({
-                        "id": findEmail?.id,
-                        "email": findEmail?.email,
-                        "accessToken": accessTokenSecret,
-                        "refreshToken": refreshTokenSecret,
-                        "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
-                    });
-                    if (!addUserToken && Object.keys(addUserToken).length < staticStatus?.ZERO) {
-                        return res.status(staticStatusCode?.ok)
-                            .json({
-                                "status": staticStatus?.FALSE,
-                                "message": staticMessage?.LOGIN_FAILED
-                            });
-                    }
-                    const userData = findEmail.get({ "plain": true });
-                    delete userData.password;
-                    Object.assign(userData, {
-                        "accessToken": accessTokenSecret,
-                        "refreshToken": refreshTokenSecret
-                    });
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.TRUE,
-                            "message": staticMessage?.LOGIN_SUCCESS,
-                            "data": userData
+                        const refreshTokenSecret = jwt.sign(payload, envRefreshToken, {});
+                        if (!refreshTokenSecret && Object.keys(refreshTokenSecret).length < staticStatus?.ZERO) {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.FALSE,
+                                    "isLogin": staticStatus?.TRUE,
+                                    "message": staticMessage?.LOGIN_FAILED
+                                });
+                        }
+
+                        const userTokenData = await UserToken.findOne({ "where": { "id": findEmail?.id } });
+                        if (userTokenData && Object.keys(userTokenData).length > staticStatus?.ZERO) {
+                            await UserToken.destroy({ "where": { "id": findEmail?.id } });
+                        }
+                        const addUserToken = await UserToken.create({
+                            "id": findEmail?.id,
+                            "email": findEmail?.email,
+                            "accessToken": accessTokenSecret,
+                            "refreshToken": refreshTokenSecret,
+                            "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
                         });
+                        if (!addUserToken && Object.keys(addUserToken).length < staticStatus?.ZERO) {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.FALSE,
+                                    "isLogin": staticStatus?.TRUE,
+                                    "message": staticMessage?.LOGIN_FAILED
+                                });
+                        }
+                        const userData = findEmail.get({ "plain": true });
+                        delete userData?.password;
+                        Object.assign(userData, {
+                            "accessToken": accessTokenSecret,
+                            "refreshToken": refreshTokenSecret
+                        });
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.TRUE,
+                                "isLogin": staticStatus?.TRUE,
+                                "message": staticMessage?.LOGIN_SUCCESS,
+                                "data": userData
+                            });
+                    }
                 } else {
                     return res.status(staticStatusCode?.ok)
                         .json({
-                            "status": checkEmailOrPassword?.status,
-                            "message": checkEmailOrPassword?.message
+                            "status": staticStatus?.FALSE,
+                            "isLogin": staticStatus?.TRUE,
+                            "message": staticMessage?.LOGIN_FAILED
                         });
                 }
+            } else {
+                if (findEmailData?.userType !== staticUser?.USER && findEmailData?.isActive === staticStatus?.FALSE ) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isLogin": staticStatus?.TRUE,
+                            "message": staticMessage?.USER_NOT_ACTIVE,
+                            "data": {
+                                "message": staticMessage?.USER_NOT_FOUND
+                            }
+                        });
+                }
+                const payload = {
+                    "id": findEmailData?.id,
+                    "name": findEmailData?.name,
+                    "email": findEmailData?.email,
+                    "userType": findEmailData?.userType
+                };
+                const accessTokenSecret = jwt.sign(payload, envAccessToken, {});
+                if (!accessTokenSecret && Object.keys(accessTokenSecret).length < staticStatus?.ZERO) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isLogin": staticStatus?.TRUE,
+                            "message": staticMessage?.LOGIN_FAILED
+                        });
+                }
+
+                const refreshTokenSecret = jwt.sign(payload, envRefreshToken, {});
+                if (!refreshTokenSecret && Object.keys(refreshTokenSecret).length < staticStatus?.ZERO) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isLogin": staticStatus?.TRUE,
+                            "message": staticMessage?.LOGIN_FAILED
+                        });
+                }
+
+                const userTokenData = await UserToken.findOne({ "where": { "id": findEmailData?.id } });
+                if (userTokenData && Object.keys(userTokenData).length > staticStatus?.ZERO) {
+                    await UserToken.destroy({ "where": { "id": findEmailData?.id } });
+                }
+                const addUserToken = await UserToken.create({
+                    "id": findEmailData?.id,
+                    "email": findEmailData?.email,
+                    "accessToken": accessTokenSecret,
+                    "refreshToken": refreshTokenSecret,
+                    "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                });
+                if (!addUserToken && Object.keys(addUserToken).length < staticStatus?.ZERO) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isLogin": staticStatus?.TRUE,
+                            "message": staticMessage?.LOGIN_FAILED
+                        });
+                }
+                const userData = findEmailData.get({ "plain": true });
+                delete userData?.password;
+                Object.assign(userData, {
+                    "accessToken": accessTokenSecret,
+                    "refreshToken": refreshTokenSecret
+                });
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.TRUE,
+                        "isLogin": staticStatus?.TRUE,
+                        "message": staticMessage?.LOGIN_SUCCESS,
+                        "data": userData
+                    });
+            }
+        } else if (req?.body?.email && req?.body?.password) {
+            const loginData = {
+                "email": req?.body?.email,
+                "password": req?.body?.password
+            };
+            const typeUser = await User.findOne({ "where": { "email": loginData?.email, "userType": staticUser?.USER } });
+            if (typeUser) {
+                if (typeUser?.isActive === staticStatus?.FALSE) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isLogin": staticStatus?.TRUE,
+                            "message": staticMessage?.USER_NOT_ACTIVE,
+                            "data": {
+                                "message": staticMessage?.USER_NOT_FOUND
+                            }
+                        });
+                } else {
+                    if (typeUser?.verifyOtp === staticStatus?.FALSE) {
+                        const otp = await generateFourDigitOTP();
+                        const expiresAt = moment().add(2, "minutes").toDate(); // 2 minutes from now
+                        const [otpRecord, created] = await Otp.findOrCreate({
+                            "where": { "email": typeUser?.email },
+                            "defaults": {
+                                "id": crypto.randomBytes(6).toString("hex"),
+                                "userId": typeUser?.id,
+                                "email": typeUser?.email,
+                                "otp": otp,
+                                "expiresAt": expiresAt,
+                                "createdAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                            },
+                        });
+                        if (!created) {
+                            await otpRecord.update({
+                                "otp": otp,
+                                "expiresAt": expiresAt,
+                                "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                            });
+                        }
+
+                        const subject = "Dear sir/ma'am your otp";
+                        const message = `Hi ${typeUser?.name},
+                            <br>
+                            Your One-Time Password (OTP) for accessing the AI Admin Panel is:
+                            <br>
+                            ${otp}
+                            <br>
+                            Please do not share this code with anyone.
+                            <br>
+                            If you did not request this, please ignore this email.
+                            <br>
+                            Thank you,
+                            AI Admin Team.`;
+                        const emailSend = await sendEmail(subject, message, typeUser?.email);
+                        if (emailSend?.status === staticStatus?.TRUE) {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.TRUE,
+                                    "isLogin": staticStatus?.TRUE,
+                                    "message": staticMessage?.OTP_NOT_VERIFY
+                                });
+                        } else {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.FALSE,
+                                    "isLogin": staticStatus?.TRUE,
+                                    "message": staticMessage?.OTP_NOT_SEND
+                                });
+                        }
+                    } else {
+                        const checkEmailOrPassword = await existEmailOrPassword(loginData);
+                        if (checkEmailOrPassword?.status === staticStatus?.TRUE) {
+                            const payload = {
+                                "id": typeUser?.id,
+                                "name": typeUser?.name,
+                                "email": typeUser?.email,
+                                "userType": typeUser?.userType
+                            };
+                            const accessTokenSecret = jwt.sign(payload, envAccessToken, {});
+                            if (!accessTokenSecret && Object.keys(accessTokenSecret).length < staticStatus?.ZERO) {
+                                return res.status(staticStatusCode?.ok)
+                                    .json({
+                                        "status": staticStatus?.FALSE,
+                                        "isLogin": staticStatus?.TRUE,
+                                        "message": staticMessage?.LOGIN_FAILED
+                                    });
+                            }
+
+                            const refreshTokenSecret = jwt.sign(payload, envRefreshToken, {});
+                            if (!refreshTokenSecret && Object.keys(refreshTokenSecret).length < staticStatus?.ZERO) {
+                                return res.status(staticStatusCode?.ok)
+                                    .json({
+                                        "status": staticStatus?.FALSE,
+                                        "isLogin": staticStatus?.TRUE,
+                                        "message": staticMessage?.LOGIN_FAILED
+                                    });
+                            }
+
+                            const userTokenData = await UserToken.findOne({ "where": { "id": typeUser?.id } });
+                            if (userTokenData && Object.keys(userTokenData).length > staticStatus?.ZERO) {
+                                await UserToken.destroy({ "where": { "id": typeUser?.id } });
+                            }
+                            const addUserToken = await UserToken.create({
+                                "id": typeUser?.id,
+                                "email": typeUser?.email,
+                                "accessToken": accessTokenSecret,
+                                "refreshToken": refreshTokenSecret,
+                                "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                            });
+                            if (!addUserToken && Object.keys(addUserToken).length < staticStatus?.ZERO) {
+                                return res.status(staticStatusCode?.ok)
+                                    .json({
+                                        "status": staticStatus?.FALSE,
+                                        "isLogin": staticStatus?.TRUE,
+                                        "message": staticMessage?.LOGIN_FAILED
+                                    });
+                            }
+                            const userData = typeUser.get({ "plain": true });
+                            delete userData?.password;
+                            Object.assign(userData, {
+                                "accessToken": accessTokenSecret,
+                                "refreshToken": refreshTokenSecret
+                            });
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.TRUE,
+                                    "isLogin": staticStatus?.TRUE,
+                                    "message": staticMessage?.LOGIN_SUCCESS,
+                                    "data": userData
+                                });
+                        } else {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": checkEmailOrPassword?.status,
+                                    "isLogin": staticStatus?.TRUE,
+                                    "message": checkEmailOrPassword?.message
+                                });
+                        }
+                    }
+                }
+            } else {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "isLogin": staticStatus?.TRUE,
+                        "message": staticMessage?.WRONG_EMAIL_OR_PASSWORD
+                    });
             }
         } else {
-            return res.status(staticStatusCode?.ok)
+            return res.status(staticStatusCode?.badRequest)
                 .json({
                     "status": staticStatus?.FALSE,
-                    "message": staticMessage?.WRONG_EMAIL_OR_PASSWORD
+                    "isLogin": staticStatus?.TRUE,
+                    "message": staticMessage?.SOMETHING_WENT_WRONG
                 });
         }
     } catch (error) {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
+                "isLogin": staticStatus?.TRUE,
                 "message": `${error}`
             });
     }
 };
+//For user
+const matchLoginOtp = async (req, res) => {
+    try {
+        const { email, otp } = req?.body;
 
+        if (!email && !otp) {
+            return res.status(staticStatusCode?.badRequest)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "isMatchLoginOtp": staticStatus?.TRUE,
+                    "message": staticMessage?.PROVIDE_EMAIL_OTP
+                });
+        } else if (!email) {
+            return res.status(staticStatusCode?.badRequest)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "isMatchLoginOtp": staticStatus?.TRUE,
+                    "message": staticMessage?.PROVIDE_EMAIL
+                });
+        } else if (!otp) {
+            return res.status(staticStatusCode?.badRequest)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "isMatchLoginOtp": staticStatus?.TRUE,
+                    "message": staticMessage?.PROVIDE_OTP
+                });
+        } else {
+            const findUser = await User.findOne({ "where": { "email": email } });
+            if (!findUser) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "isMatchLoginOtp": staticStatus?.TRUE,
+                        "message": staticMessage?.USER_NOT_FOUND
+                    });
+            } else {
+                const findOtp = await Otp.findOne({ "where": { "email": email, "otp": otp } });
+                if (!findOtp) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isMatchLoginOtp": staticStatus?.TRUE,
+                            "message": staticMessage?.OTP_NOT_MATCH
+                        });
+                } else {
+                    await Otp.destroy({ "where": { "email": email } });
+                    await User.update({ "verifyOtp": staticStatus?.TRUE }, { "where": { "email": email } });
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.TRUE,
+                            "isMatchLoginOtp": staticStatus?.TRUE,
+                            "message": staticMessage?.OTP_MATCH
+                        });
+                }
+            }
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "isMatchLoginOtp": staticStatus?.TRUE,
+                "message": `${error}`
+            });
+    }
+};
+//For user
+const resendLoginOtp = async (req, res) => {
+    try {
+        const email = req?.body?.email;
+        const findUser = await User.findOne({ "where": { "email": email } });
+        if (!findUser) {
+            return res.status(staticStatusCode?.ok)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "isResendLoginOtp": staticStatus?.TRUE,
+                    "message": staticMessage?.USER_NOT_FOUND
+                });
+        } else {
+            const otp = await generateFourDigitOTP();
+            const expiresAt = moment().add(2, "minutes").toDate(); // 2 minutes from now
+            const [otpRecord, created] = await Otp.findOrCreate({
+                "where": { email },
+                "defaults": {
+                    "id": crypto.randomBytes(6).toString("hex"),
+                    "userId": findUser?.id,
+                    "email": findUser?.email,
+                    "otp": otp,
+                    "expiresAt": expiresAt,
+                    "createdAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                },
+            });
+            if (!created) {
+                await otpRecord.update({
+                    "otp": otp,
+                    "expiresAt": expiresAt,
+                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                });
+            }
+
+            const subject = "Dear sir/ma'am your otp";
+            const message = `Hi ${findUser?.name},
+                            <br>
+                            Your One-Time Password (OTP) for accessing the AI Admin Panel is:
+                            <br>
+                            ${otp}
+                            <br>
+                            Please do not share this code with anyone.
+                            <br>
+                            If you did not request this, please ignore this email.
+                            <br>
+                            Thank you,
+                            AI Admin Team.`;
+            const emailSend = await sendEmail(subject, message, findUser?.email);
+            if (emailSend?.status === staticStatus?.TRUE) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.TRUE,
+                        "isResendLoginOtp": staticStatus?.TRUE,
+                        "message": staticMessage?.OTP_SEND
+                    });
+            } else {
+                return res.status(staticStatusCode?.badRequest)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "isResendLoginOtp": staticStatus?.TRUE,
+                        "message": staticMessage?.OTP_NOT_SEND
+                    });
+            }
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "isResendLoginOtp": staticStatus?.TRUE,
+                "message": `${error}`,
+            });
+    }
+};
+//For admin & user
 const update = async (req, res) => {
     try {
         if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
@@ -396,6 +848,7 @@ const update = async (req, res) => {
                 return res.status(staticStatusCode?.ok)
                     .json({
                         "status": staticStatus?.FALSE,
+                        "isUpdate": staticStatus?.TRUE,
                         "message": staticMessage?.USER_NOT_FOUND
                     });
             } else {
@@ -412,12 +865,14 @@ const update = async (req, res) => {
                     return res.status(staticStatusCode?.ok)
                         .json({
                             "status": staticStatus?.TRUE,
+                            "isUpdate": staticStatus?.TRUE,
                             "message": staticMessage?.UPDATE_SUCCESS
                         });
                 } else {
                     return res.status(staticStatusCode?.ok)
                         .json({
                             "status": staticStatus?.FALSE,
+                            "isUpdate": staticStatus?.TRUE,
                             "message": staticMessage?.UPDATE_NOT_SUCCESS
                         });
                 }
@@ -426,6 +881,7 @@ const update = async (req, res) => {
             return res.status(staticStatusCode?.unauthorized)
                 .json({
                     "status": staticStatus?.FALSE,
+                    "isUpdate": staticStatus?.TRUE,
                     "message": staticMessage?.UNAUTHORIZED
                 });
         }
@@ -433,11 +889,12 @@ const update = async (req, res) => {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
+                "isUpdate": staticStatus?.TRUE,
                 "message": `${error}`
             });
     }
 };
-
+//For admin
 const getAll = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
@@ -475,7 +932,7 @@ const getAll = async (req, res) => {
                 "include": [
                     {
                         "model": UserSubscription,
-                        "as": "userSubscription",
+                        "as": "UserSubscription",
                         "attributes": ["id", "subscriptionId", "activeDate", "expireDate", "durationInDays", "status"]
                     }
                 ],
@@ -523,7 +980,7 @@ const getAll = async (req, res) => {
             });
     }
 };
-
+//For user details
 const get = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER) {
@@ -539,14 +996,25 @@ const get = async (req, res) => {
                 "include": [
                     {
                         "model": UserSubscription,
-                        "as": "userSubscription",
-                        "attributes": ["id", "subscriptionId", "activeDate", "expireDate", "durationInDays"]
+                        "as": "UserSubscription",
+                        "attributes": ["id", "subscriptionId", "activeDate", "expireDate", "durationInDays", "status"],
+                        "order": [["activeDate", "ASC"]]
                     },
                     {
-                        "model": ChatHistory,
-                        "as": "userPrompt",
-                        "attributes": ["id", "subject", "chapterName", "title", "chatContent", "createdAt"],
+                        "model": UserSubject,
+                        "as": "UserSubject",
+                        "attributes": ["id", "subject", "subjectImage", "chapterName", "title", "createdAt"],
                         "order": [["createdAt", "DESC"]]
+                    },
+                    {
+                        "model": ChatData,
+                        "as": "ChatData",
+                        "attributes": ["id", "userId", "chatId", "question", "answer", "file", "createdAt"],
+                        // "separate": true,           // Required for pagination
+                        // "limit": limit,
+                        // "offset": offset,
+                        "order": [["createdAt", "DESC"]], // Optional: sort by newest
+                        "distinct": true
                     }
                 ]
             });
@@ -575,7 +1043,7 @@ const get = async (req, res) => {
         });
     }
 };
-
+//For admin & user
 const updatePassword = async (req, res) => {
     try {
         if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
@@ -585,54 +1053,70 @@ const updatePassword = async (req, res) => {
                 return res.status(staticStatusCode?.badRequest)
                     .json({
                         "status": staticStatus?.FALSE,
+                        "isPasswordUpdate": staticStatus?.TRUE,
                         "message": staticMessage?.PROVIDE_ALL_DATA
                     });
             } else {
                 if (oldPassword !== newPassword) {
-                    const user = await User.findOne({ "where": { "id": req?.user?.id } });
-                    if (!user) {
-                        return res.status(staticStatusCode?.ok)
+                    const validationPassword = await validateUserPassword({ "password": newPassword });
+                    if (validationPassword?.status === staticStatus.FALSE) {
+                        return res.status(staticStatusCode?.badRequest)
                             .json({
-                                "status": staticStatus?.FALSE,
-                                "message": staticMessage?.USER_NOT_FOUND
+                                "status": staticStatus.FALSE,
+                                "isSignUp": staticStatus?.TRUE,
+                                "message": validationPassword.message
                             });
                     } else {
-                        const isMatch = await bcrypt.compare(oldPassword, user?.password);
-                        if (!isMatch) {
-                            return res.status(staticStatusCode?.badRequest)
+                        const user = await User.findOne({ "where": { "id": req?.user?.id } });
+                        if (!user) {
+                            return res.status(staticStatusCode?.ok)
                                 .json({
                                     "status": staticStatus?.FALSE,
-                                    "message": staticMessage?.OLD_PASSWORD_NOT_MATCH
+                                    "isPasswordUpdate": staticStatus?.TRUE,
+                                    "message": staticMessage?.USER_NOT_FOUND
                                 });
                         } else {
-                            if (newPassword !== confirmPassword) {
+                            const isMatch = await bcrypt.compare(oldPassword, user?.password);
+                            if (!isMatch) {
                                 return res.status(staticStatusCode?.badRequest)
                                     .json({
                                         "status": staticStatus?.FALSE,
-                                        "message": staticMessage?.NEW_PASSWORD_AND_CONFIRM_PASSWORD_NOT_SAME
+                                        "isPasswordUpdate": staticStatus?.TRUE,
+                                        "message": staticMessage?.OLD_PASSWORD_NOT_MATCH
                                     });
                             } else {
-                                const salt = 10;
-                                const hashedPassword = await bcrypt.hash(newPassword, salt);
-                                const updateResult = await User.update(
-                                    {
-                                        "password": hashedPassword,
-                                        "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
-                                    },
-                                    { "where": { "id": req?.user?.id } }
-                                );
-                                if (updateResult[0] > 0) {
-                                    return res.status(staticStatusCode?.ok)
-                                        .json({
-                                            "status": staticStatus?.TRUE,
-                                            "message": staticMessage?.PASSWORD_UPDATE
-                                        });
-                                } else {
-                                    return res.status(staticStatusCode?.ok)
+                                if (newPassword !== confirmPassword) {
+                                    return res.status(staticStatusCode?.badRequest)
                                         .json({
                                             "status": staticStatus?.FALSE,
-                                            "message": staticMessage?.PASSWORD_NOT_UPDATE
+                                            "isPasswordUpdate": staticStatus?.TRUE,
+                                            "message": staticMessage?.NEW_PASSWORD_AND_CONFIRM_PASSWORD_NOT_SAME
                                         });
+                                } else {
+                                    const salt = 10;
+                                    const hashedPassword = await bcrypt.hash(newPassword, salt);
+                                    const updateResult = await User.update(
+                                        {
+                                            "password": hashedPassword,
+                                            "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                                        },
+                                        { "where": { "id": req?.user?.id } }
+                                    );
+                                    if (updateResult[0] > 0) {
+                                        return res.status(staticStatusCode?.ok)
+                                            .json({
+                                                "status": staticStatus?.TRUE,
+                                                "isPasswordUpdate": staticStatus?.TRUE,
+                                                "message": staticMessage?.PASSWORD_UPDATE
+                                            });
+                                    } else {
+                                        return res.status(staticStatusCode?.ok)
+                                            .json({
+                                                "status": staticStatus?.FALSE,
+                                                "isPasswordUpdate": staticStatus?.TRUE,
+                                                "message": staticMessage?.PASSWORD_NOT_UPDATE
+                                            });
+                                    }
                                 }
                             }
                         }
@@ -641,6 +1125,7 @@ const updatePassword = async (req, res) => {
                     return res.status(staticStatusCode?.badRequest)
                         .json({
                             "status": staticStatus?.FALSE,
+                            "isPasswordUpdate": staticStatus?.TRUE,
                             "message": staticMessage?.OLD_PASSWORD_AND_NEW_PASSWORD_ARE_SAME
                         });
                 }
@@ -649,6 +1134,7 @@ const updatePassword = async (req, res) => {
             return res.status(staticStatusCode?.unauthorized)
                 .json({
                     "status": staticStatus?.FALSE,
+                    "isPasswordUpdate": staticStatus?.TRUE,
                     "message": staticMessage?.UNAUTHORIZED
                 });
         }
@@ -656,11 +1142,12 @@ const updatePassword = async (req, res) => {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
+                "isPasswordUpdate": staticStatus?.TRUE,
                 "message": `${error}`
             });
     }
 };
-
+//For admin
 const forgetPassword = async (req, res) => {
     try {
         const email = req?.body?.email;
@@ -726,7 +1213,7 @@ const forgetPassword = async (req, res) => {
             });
     }
 };
-
+//For admin
 const resendOtp = async (req, res) => {
     try {
         const email = req?.body?.email;
@@ -792,8 +1279,73 @@ const resendOtp = async (req, res) => {
             });
     }
 };
+//For admin & user
+const matchOtp = async (req, res) => {
+    try {
+        const { email, otp } = req?.body;
 
-const resendLoginOtp = async (req, res) => {
+        if (!email && !otp) {
+            return res.status(staticStatusCode?.badRequest)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "isMatchOtp": staticStatus?.TRUE,
+                    "message": staticMessage?.PROVIDE_EMAIL_OTP
+                });
+        } else if (!email) {
+            return res.status(staticStatusCode?.badRequest)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "isMatchOtp": staticStatus?.TRUE,
+                    "message": staticMessage?.PROVIDE_EMAIL
+                });
+        } else if (!otp) {
+            return res.status(staticStatusCode?.badRequest)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "isMatchOtp": staticStatus?.TRUE,
+                    "message": staticMessage?.PROVIDE_OTP
+                });
+        } else {
+            const findUser = await User.findOne({ "where": { "email": email } });
+            if (!findUser) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "isMatchOtp": staticStatus?.TRUE,
+                        "message": staticMessage?.USER_NOT_FOUND
+                    });
+            } else {
+                const findOtp = await Otp.findOne({ "where": { "email": email, "otp": otp } });
+                if (!findOtp) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isMatchOtp": staticStatus?.TRUE,
+                            "message": staticMessage?.OTP_NOT_MATCH
+                        });
+                } else {
+                    await Otp.destroy({ "where": { "email": email } });
+
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.TRUE,
+                            "isMatchOtp": staticStatus?.TRUE,
+                            "message": staticMessage?.OTP_MATCH
+                        });
+                }
+            }
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "isMatchOtp": staticStatus?.TRUE,
+                "message": `${error}`
+            });
+    }
+};
+//For user
+const forgetUserPassword = async (req, res) => {
     try {
         const email = req?.body?.email;
         const findUser = await User.findOne({ "where": { "email": email } });
@@ -801,11 +1353,11 @@ const resendLoginOtp = async (req, res) => {
             return res.status(staticStatusCode?.ok)
                 .json({
                     "status": staticStatus?.FALSE,
-                    "message": staticMessage?.USER_NOT_FOUND,
+                    "isForgetPassword": staticStatus?.TRUE,
+                    "message": staticMessage?.USER_NOT_FOUND
                 });
         } else {
             const otp = await generateFourDigitOTP();
-            const expiresAt = moment().add(2, "minutes").toDate(); // 2 minutes from now
             const [otpRecord, created] = await Otp.findOrCreate({
                 "where": { email },
                 "defaults": {
@@ -813,14 +1365,12 @@ const resendLoginOtp = async (req, res) => {
                     "userId": findUser?.id,
                     "email": findUser?.email,
                     "otp": otp,
-                    "expiresAt": expiresAt,
                     "createdAt": moment().format("YYYY-MM-DD HH:mm:ss"),
                 },
             });
             if (!created) {
                 await otpRecord.update({
                     "otp": otp,
-                    "expiresAt": expiresAt,
                     "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
                 });
             }
@@ -843,12 +1393,14 @@ const resendLoginOtp = async (req, res) => {
                 return res.status(staticStatusCode?.ok)
                     .json({
                         "status": staticStatus?.TRUE,
+                        "isForgetPassword": staticStatus?.TRUE,
                         "message": staticMessage?.OTP_SEND
                     });
             } else {
                 return res.status(staticStatusCode?.badRequest)
                     .json({
                         "status": staticStatus?.FALSE,
+                        "isForgetPassword": staticStatus?.TRUE,
                         "message": staticMessage?.OTP_NOT_SEND
                     });
             }
@@ -857,69 +1409,82 @@ const resendLoginOtp = async (req, res) => {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
-                "message": `${error}`,
+                "isForgetPassword": staticStatus?.TRUE,
+                "message": `${error}`
             });
     }
 };
-
-const matchOtp = async (req, res) => {
+//For user
+const resendForgetPasswordOtp = async (req, res) => {
     try {
-        const { email, otp } = req?.body;
-
-        if (!email && !otp) {
-            return res.status(staticStatusCode?.badRequest)
+        const email = req?.body?.email;
+        const findUser = await User.findOne({ "where": { "email": email } });
+        if (!findUser) {
+            return res.status(staticStatusCode?.ok)
                 .json({
                     "status": staticStatus?.FALSE,
-                    "message": staticMessage?.PROVIDE_EMAIL_OTP
-                });
-        } else if (!email) {
-            return res.status(staticStatusCode?.badRequest)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.PROVIDE_EMAIL
-                });
-        } else if (!otp) {
-            return res.status(staticStatusCode?.badRequest)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.PROVIDE_OTP
+                    "isResendForgetPasswordOtp": staticStatus?.TRUE,
+                    "message": staticMessage?.USER_NOT_FOUND
                 });
         } else {
-            const findUser = await User.findOne({ "where": { "email": email } });
-            if (!findUser) {
+            const otp = await generateFourDigitOTP()
+            const [otpRecord, created] = await Otp.findOrCreate({
+                "where": { email },
+                "defaults": {
+                    "id": crypto.randomBytes(6).toString("hex"),
+                    "userId": findUser?.id,
+                    "email": findUser?.email,
+                    "otp": otp,
+                    "createdAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                },
+            });
+            if (!created) {
+                await otpRecord.update({
+                    "otp": otp,
+                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                });
+            }
+
+            const subject = "Dear sir/ma'am your otp";
+            const message = `Hi ${findUser?.name},
+                            <br>
+                            Your One-Time Password (OTP) for accessing the AI Admin Panel is:
+                            <br>
+                            ${otp}
+                            <br>
+                            Please do not share this code with anyone.
+                            <br>
+                            If you did not request this, please ignore this email.
+                            <br>
+                            Thank you,
+                            AI Admin Team.`;
+            const emailSend = await sendEmail(subject, message, findUser?.email);
+            if (emailSend?.status === staticStatus?.TRUE) {
                 return res.status(staticStatusCode?.ok)
                     .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.USER_NOT_FOUND
+                        "status": staticStatus?.TRUE,
+                        "isResendForgetPasswordOtp": staticStatus?.TRUE,
+                        "message": staticMessage?.OTP_SEND
                     });
             } else {
-                const findOtp = await Otp.findOne({ "where": { "email": email, "otp": otp } });
-                if (!findOtp) {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.FALSE,
-                            "message": staticMessage?.OTP_NOT_MATCH
-                        });
-                } else {
-                    await Otp.destroy({ "where": { "email": email } });
-
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.TRUE,
-                            "message": staticMessage?.OTP_MATCH
-                        });
-                }
+                return res.status(staticStatusCode?.badRequest)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "isResendForgetPasswordOtp": staticStatus?.TRUE,
+                        "message": staticMessage?.OTP_NOT_SEND
+                    });
             }
         }
     } catch (error) {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
+                "isResendForgetPasswordOtp": staticStatus?.TRUE,
                 "message": `${error}`
             });
     }
 };
-
+//For admin & user
 const changePassword = async (req, res) => {
     try {
         const { email, newPassword, confirmPassword } = req?.body;
@@ -927,55 +1492,70 @@ const changePassword = async (req, res) => {
             return res.status(staticStatusCode?.badRequest)
                 .json({
                     "status": staticStatus?.FALSE,
+                    "isChangePassword": staticStatus?.TRUE,
                     "message": staticMessage?.PROVIDE_EMAIL_NEW_CONFIRM_PASSWORD
                 });
         } else if (!email) {
             return res.status(staticStatusCode?.badRequest)
                 .json({
                     "status": staticStatus?.FALSE,
+                    "isChangePassword": staticStatus?.TRUE,
                     "message": staticMessage?.PROVIDE_EMAIL
                 });
         } else if (!newPassword) {
             return res.status(staticStatusCode?.badRequest)
                 .json({
                     "status": staticStatus?.FALSE,
+                    "isChangePassword": staticStatus?.TRUE,
                     "message": staticMessage?.PROVIDE_NEW_PASSWORD
                 });
         } else if (!confirmPassword) {
             return res.status(staticStatusCode?.badRequest)
                 .json({
                     "status": staticStatus?.FALSE,
+                    "isChangePassword": staticStatus?.TRUE,
                     "message": staticMessage?.PROVIDE_CONFIRM_PASSWORD
                 });
         } else {
-            const findUser = await User.findOne({ "where": { "email": email } });
-            if (!findUser) {
-                return res.status(staticStatusCode?.ok)
+            const validationPassword = await validateUserPassword({ "password": newPassword });
+            if (validationPassword?.status === staticStatus.FALSE) {
+                return res.status(staticStatusCode?.badRequest)
                     .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.USER_NOT_FOUND
+                        "status": staticStatus.FALSE,
+                        "isSignUp": staticStatus?.TRUE,
+                        "message": validationPassword.message
                     });
             } else {
-                const isMatch = await bcrypt.compare(newPassword, findUser?.password);
-                if (!isMatch) {
-                    if (newPassword !== confirmPassword) {
-                        return res.status(staticStatusCode?.badRequest)
-                            .json({
-                                "status": staticStatus?.FALSE,
-                                "message": staticMessage?.NEW_PASSWORD_AND_CONFIRM_PASSWORD_NOT_SAME
-                            });
-                    } else {
-                        const salt = 10;
-                        const hashNewPassword = await bcrypt.hash(newPassword, salt);
-                        const updateUser = await User.update(
-                            {
-                                "password": hashNewPassword,
-                                "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
-                            },
-                            { "where": { "email": findUser?.email } }
-                        );
-                        const subject = "Dear sir/ma'am your new password";
-                        const message = `Hi ${findUser?.name},
+                const findUser = await User.findOne({ "where": { "email": email } });
+                if (!findUser) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isChangePassword": staticStatus?.TRUE,
+                            "message": staticMessage?.USER_NOT_FOUND
+                        });
+                } else {
+                    const isMatch = await bcrypt.compare(newPassword, findUser?.password);
+                    if (!isMatch) {
+                        if (newPassword !== confirmPassword) {
+                            return res.status(staticStatusCode?.badRequest)
+                                .json({
+                                    "status": staticStatus?.FALSE,
+                                    "isChangePassword": staticStatus?.TRUE,
+                                    "message": staticMessage?.NEW_PASSWORD_AND_CONFIRM_PASSWORD_NOT_SAME
+                                });
+                        } else {
+                            const salt = 10;
+                            const hashNewPassword = await bcrypt.hash(newPassword, salt);
+                            const updateUser = await User.update(
+                                {
+                                    "password": hashNewPassword,
+                                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                                },
+                                { "where": { "email": findUser?.email } }
+                            );
+                            const subject = "Dear sir/ma'am your new password";
+                            const message = `Hi ${findUser?.name},
                             <br>
                             Your password is update successfully.
                             <br>
@@ -983,27 +1563,31 @@ const changePassword = async (req, res) => {
                             <br>
                             Thank you,
                             AI Admin Team.`;
-                        const emailSend = await sendEmail(subject, message, findUser?.email);
-                        if (updateUser[0] > 0 && emailSend.status === staticStatus?.TRUE) {
-                            return res.status(staticStatusCode?.ok)
-                                .json({
-                                    "status": staticStatus?.TRUE,
-                                    "message": staticMessage?.PASSWORD_UPDATE,
-                                });
-                        } else {
-                            return res.status(staticStatusCode?.ok)
-                                .json({
-                                    "status": staticStatus?.FALSE,
-                                    "message": staticMessage?.PASSWORD_NOT_UPDATE,
-                                });
+                            const emailSend = await sendEmail(subject, message, findUser?.email);
+                            if (updateUser[0] > 0 && emailSend.status === staticStatus?.TRUE) {
+                                return res.status(staticStatusCode?.ok)
+                                    .json({
+                                        "status": staticStatus?.TRUE,
+                                        "isChangePassword": staticStatus?.TRUE,
+                                        "message": staticMessage?.PASSWORD_UPDATE,
+                                    });
+                            } else {
+                                return res.status(staticStatusCode?.ok)
+                                    .json({
+                                        "status": staticStatus?.FALSE,
+                                        "isChangePassword": staticStatus?.TRUE,
+                                        "message": staticMessage?.PASSWORD_NOT_UPDATE,
+                                    });
+                            }
                         }
+                    } else {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isChangePassword": staticStatus?.TRUE,
+                                "message": staticMessage?.OLD_PASSWORD_AND_NEW_PASSWORD_ARE_SAME
+                            });
                     }
-                } else {
-                    return res.status(staticStatusCode?.badRequest)
-                        .json({
-                            "status": staticStatus?.FALSE,
-                            "message": staticMessage?.OLD_PASSWORD_AND_NEW_PASSWORD_ARE_SAME
-                        });
                 }
             }
         }
@@ -1011,11 +1595,12 @@ const changePassword = async (req, res) => {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
+                "isChangePassword": staticStatus?.TRUE,
                 "message": `${error}`
             });
     }
 };
-
+//For admin & user
 const refreshLogin = async (req, res) => {
     try {
         const token = req?.body?.token;
@@ -1024,6 +1609,7 @@ const refreshLogin = async (req, res) => {
             return res.status(staticStatusCode?.badRequest)
                 .json({
                     "status": staticStatus?.FALSE,
+                    "isRefreshLogin": staticStatus?.TRUE,
                     "message": staticMessage?.INVALID_USER
                 });
         } else {
@@ -1032,6 +1618,7 @@ const refreshLogin = async (req, res) => {
                 return res.status(staticStatusCode?.badRequest)
                     .json({
                         "status": staticStatus?.FALSE,
+                        "isRefreshLogin": staticStatus?.TRUE,
                         "message": staticMessage?.INVALID_USER
                     });
             } else {
@@ -1043,6 +1630,7 @@ const refreshLogin = async (req, res) => {
                     return res.status(staticStatusCode?.dataNotFound)
                         .json({
                             "status": staticStatus?.FALSE,
+                            "isRefreshLogin": staticStatus?.TRUE,
                             "message": staticMessage?.INVALID_USER
                         });
                 } else {
@@ -1068,14 +1656,15 @@ const refreshLogin = async (req, res) => {
                         return res.status(staticStatusCode?.ok)
                             .json({
                                 "status": staticStatus?.TRUE,
+                                "isRefreshLogin": staticStatus?.TRUE,
                                 "message": staticMessage?.LOGIN_SUCCESS,
-                                "isFresh": staticStatus?.TRUE,
                                 "data": latestUserData
                             });
                     } else {
                         return res.status(staticStatusCode?.ok)
                             .json({
                                 "status": staticStatus?.FALSE,
+                                "isRefreshLogin": staticStatus?.TRUE,
                                 "message": staticMessage?.LOGIN_SUCCESS,
                                 "isFresh": staticStatus?.TRUE
                             });
@@ -1087,11 +1676,12 @@ const refreshLogin = async (req, res) => {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
+                "isRefreshLogin": staticStatus?.TRUE,
                 "message": `${error}`
             });
     }
 };
-
+//For admin
 const updateActiveStatus = async (req, res) => {
     try {
         if (req?.user && (req?.user?.userType === staticUser?.ADMIN)) {
@@ -1141,7 +1731,7 @@ const updateActiveStatus = async (req, res) => {
             });
     }
 };
-
+//For admin
 const downloadUserDetails = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
@@ -1262,7 +1852,7 @@ const downloadUserDetails = async (req, res) => {
             });
     }
 };
-
+//For admin
 const getDetails = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
@@ -1276,7 +1866,7 @@ const getDetails = async (req, res) => {
                     "include": [
                         {
                             "model": Subscription,
-                            "as": "subscription",
+                            "as": "Subscription",
                             "attributes": ["id", "title", "description", "price", "frequency", "currency"]
                         }
                     ],
@@ -1303,7 +1893,7 @@ const getDetails = async (req, res) => {
                         });
                 }
             } else if (filter === "subject") {
-                const userSubjects = await ChatHistory.findAndCountAll({
+                const userSubjects = await UserSubject.findAndCountAll({
                     "where": { "userId": userId },
                     "offset": parseInt(offset),
                     "limit": parseInt(limit),
@@ -1328,7 +1918,7 @@ const getDetails = async (req, res) => {
                         });
                 }
             } else if (filter === "prompts") {
-                const userPrompts = await ChatHistory.findAndCountAll({
+                const userPrompts = await ChatData.findAndCountAll({
                     "where": { "userId": userId },
                     "offset": parseInt(offset),
                     "limit": parseInt(limit),
@@ -1374,11 +1964,11 @@ const getDetails = async (req, res) => {
             });
     }
 };
-
+//For admin & user
 const deleteUser = async (req, res) => {
     try {
-        const id = req?.body?.id;
-        const user = await User.findOne({ "where": { "id": id } });
+        const email = req?.body?.email;
+        const user = await User.findOne({ "where": { "email": email } });
         if (!user) {
             return res.status(staticStatusCode?.ok)
                 .json({
@@ -1386,7 +1976,7 @@ const deleteUser = async (req, res) => {
                     "message": staticMessage?.USER_NOT_FOUND
                 });
         } else {
-            const deleted = await User.destroy({ "where": { "id": id } });
+            const deleted = await User.destroy({ "where": { "id": user?.id } });
             if (deleted > 0) {
                 return res.status(staticStatusCode?.ok)
                     .json({
@@ -1411,6 +2001,7 @@ const deleteUser = async (req, res) => {
 };
 
 module.exports = {
+    isExistName,
     registration,
     adminLogin,
     userLogin,
@@ -1421,11 +2012,14 @@ module.exports = {
     forgetPassword,
     resendOtp,
     resendLoginOtp,
+    forgetUserPassword,
+    resendForgetPasswordOtp,
     matchOtp,
+    matchLoginOtp,
     changePassword,
     refreshLogin,
     updateActiveStatus,
     downloadUserDetails,
     getDetails,
-    deleteUser
+    deleteUser,
 };

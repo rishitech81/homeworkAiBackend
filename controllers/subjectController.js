@@ -7,7 +7,7 @@ const staticStatus = require("../static/status");
 const staticStatusCode = require("../static/statusCode");
 const staticUser = require("../static/user");
 
-const { Subject } = require("../models/indexModel");
+const { Subject, UserSubject } = require("../models/indexModel");
 
 const create = async (req, res) => {
     try {

@@ -138,6 +138,82 @@ const create = async (req, res) => {
     }
 };
 
+const getPurchaseSubscription = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.USER) {
+            let userId = req?.user?.id;
+            let type = req?.query?.type;
+            if (type) {
+                let page = req?.query?.page;
+                let limit = req?.query?.limit;
+                const offset = (page - 1) * limit;
+                let userSubscriptionData = await UserSubscription.findAndCountAll({
+                    "where": { "userId": userId, "status": type === staticFrequency?.UPCOMING ? staticFrequency?.UPCOMING : staticFrequency?.EXPIRE },
+                    "include": [
+                        {
+                            "model": Subscription,
+                            "as": "Subscription",
+                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features"]
+                        }
+                    ],
+                    "offset": parseInt(offset),
+                    "limit": parseInt(limit),
+                    "order": [["activeDate", "ASC"]]
+                });
+                if (userSubscriptionData?.count < 0) {
+                    return res.status(staticStatusCode?.ok).json({
+                        "status": staticStatus?.FALSE,
+                        "message": staticMessage?.USER_NOT_PURCHASE_SUBSCRIPTION
+                    });
+                } else {
+                    return res.status(staticStatusCode?.ok).json({
+                        "status": staticStatus?.TRUE,
+                        "message": staticMessage?.USER_PURCHASE_SUBSCRIPTION,
+                        "page": parseInt(page),
+                        "totalRows": userSubscriptionData?.count,
+                        "rows": userSubscriptionData?.rows
+                    });
+                }
+            } else {
+                let userSubscriptionData = await UserSubscription.findOne({
+                    "where": { "userId": userId, "status": staticFrequency?.ACTIVE },
+                    "include": [
+                        {
+                            "model": Subscription,
+                            "as": "Subscription",
+                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features"]
+                        }
+                    ]
+                });
+                if (userSubscriptionData?.count < 0) {
+                    return res.status(staticStatusCode?.ok).json({
+                        "status": staticStatus?.FALSE,
+                        "message": staticMessage?.USER_NOT_PURCHASE_SUBSCRIPTION
+                    });
+                } else {
+                    return res.status(staticStatusCode?.ok).json({
+                        "status": staticStatus?.TRUE,
+                        "message": staticMessage?.USER_PURCHASE_SUBSCRIPTION,
+                        "data": userSubscriptionData
+                    });
+                }
+            }
+        } else {
+            return res.status(staticStatusCode?.unauthorized).json({
+                "status": staticStatus?.FALSE,
+                "message": staticMessage?.UNAUTHORIZED
+            });
+        }
+    } catch (error) {
+        console.log(error)
+        return res.status(staticStatusCode?.InternalServerError).json({
+            "status": staticStatus?.FALSE,
+            "message": `${error}`
+        });
+    }
+};
+
 module.exports = {
-    create
+    create,
+    getPurchaseSubscription
 };

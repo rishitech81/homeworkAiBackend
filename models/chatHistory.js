@@ -11,32 +11,9 @@ const ChatHistory = sequelize.define("ChatHistory", {
         "type": DataTypes.STRING,
         "allowNull": false
     },
-    "subject": {
+    "subjectId": {
         "type": DataTypes.STRING,
         "allowNull": true,
-    },
-    "chapterName": {
-        "type": DataTypes.STRING,
-        "allowNull": true,
-    },
-    "title": {
-        "type": DataTypes.STRING,
-        "allowNull": true,
-    },
-    "chatContent": {
-        "type": DataTypes.TEXT("long"),
-        "allowNull": false,
-        get() {
-            const value = this.getDataValue("chatContent");
-            try {
-                return JSON.parse(value);
-            } catch {
-                return [];
-            }
-        },
-        set(value) {
-            this.setDataValue("chatContent", JSON.stringify(value));
-        }
     },
     "createdAt": {
         "type": DataTypes.DATE,

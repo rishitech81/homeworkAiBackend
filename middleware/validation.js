@@ -187,8 +187,66 @@ const validateUserSubscription = async (data) => {
         };
     }
 };
+
+const validateUserPassword = async (data) => {
+    try {
+        const passwordSchema = Joi.string()
+            .min(8)
+            .max(20)
+            .required()
+            .custom((value, helpers) => {
+                const errors = [];
+
+                if (!/[A-Z]/.test(value)) {
+                    errors.push("at least one uppercase letter");
+                }
+                if (!/[a-z]/.test(value)) {
+                    errors.push("at least one lowercase letter");
+                }
+                if (!/[0-9]/.test(value)) {
+                    errors.push("at least one number");
+                }
+                if (!/[!@#$%^&*(),.?":{}|<>]/.test(value)) {
+                    errors.push("at least one special character");
+                }
+
+                if (errors.length > 0) {
+                    return helpers.error("any.invalid", { errors });
+                }
+
+                return value;
+            })
+            .messages({
+                "string.base": "Password must be a string.",
+                "string.empty": "Password is required.",
+                "string.min": "Password must be at least 8 characters long.",
+                "string.max": "Password cannot exceed 20 characters.",
+                "any.invalid": "Password must contain {#errors}.",
+            });
+
+        const schema = Joi.object({
+            "password": passwordSchema
+        });
+        const { error } = schema.validate(data);
+        if (error) {
+            return {
+                "status": staticStatus?.FALSE,
+                "message": `${staticMessage?.VALIDATION_FAILED} ${error.message}`
+            };
+        }
+
+        return { "status": staticStatus?.TRUE };
+    } catch (error) {
+        return {
+            "status": staticStatus?.FALSE,
+            "message": `${error}`
+        };
+    }
+};
+
 module.exports = {
     validateUser,
     validateSubscription,
-    validateUserSubscription
+    validateUserSubscription,
+    validateUserPassword
 };
