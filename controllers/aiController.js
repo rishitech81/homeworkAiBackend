@@ -24,62 +24,6 @@ const openai = new OpenAI({
     "apiKey": process.env.OPENAI_API_KEY,
 });
 
-// const generate = async (req, res) => {
-//     try {
-//         if (req?.user && req?.user?.userType === staticUser?.USER) {
-//             const question = req?.body?.question;
-//             const userId = req?.user?.id;
-
-//             const completion = await openai.chat.completions.create({
-//                 "model": "gpt-4",
-//                 "messages": [{ "role": "user", "content": question }],
-//             });
-
-//             // Parse AI response
-//             const aiContent = completion.choices[0].message.content;
-
-//             // Save to database
-//             const createChatHistory = await ChatHistory.create({
-//                 "id": crypto.randomBytes(6).toString("hex"),
-//                 "userId": userId,
-//                 "chatContent": [`Question: ${question}Answer: ${aiContent}`],
-//                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
-//             });
-//             if (createChatHistory && Object?.keys(createChatHistory)?.length > staticStatus?.ZERO) {
-//                 const payload = {
-//                     "id": createChatHistory?.id,
-//                     "userId": userId,
-//                     "question": question,
-//                     "answer": aiContent
-//                 };
-//                 return res.status(staticStatusCode?.ok)
-//                     .json({
-//                         "status": staticStatus?.TRUE,
-//                         "message": payload
-//                     });
-//             } else {
-//                 return res.status(staticStatusCode?.InternalServerError)
-//                     .json({
-//                         "status": staticStatus?.FALSE,
-//                         "message": staticMessage?.SOMETHING_WENT_WRONG
-//                     });
-//             }
-//         } else {
-//             return res.status(staticStatusCode?.unauthorized)
-//                 .json({
-//                     "status": staticStatus?.FALSE,
-//                     "message": staticMessage?.UNAUTHORIZED
-//                 });
-//         }
-//     } catch (error) {
-//         return res.status(staticStatusCode?.InternalServerError)
-//             .json({
-//                 "status": staticStatus?.FALSE,
-//                 "message": `${error}`
-//             });
-//     }
-// };
-
 const generate = async (req, res) => {
     try {
         if (!(req?.user && req?.user?.userType === staticUser?.USER)) {
@@ -92,11 +36,43 @@ const generate = async (req, res) => {
         const userId = req?.user?.id;
         let question = req?.body?.question || "";
         let extractedText = "";
+        let imageBase64 = "";
+        let ext = "";
         let attachedFileModifiedPath = null;
+
+        const subscriptionUsed = await User.findOne({
+            "where": {
+                "id": userId,
+                "useSubscription": false
+            }
+        });
+        if (subscriptionUsed?.useSubscription === false) {
+            const startOfToday = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
+            const endOfToday = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
+
+            const todayChatsCountData = await ChatHistory.findAll({
+                "where": {
+                    "userId": userId,
+                    "createdAt": {
+                        [Op.between]: [startOfToday, endOfToday],
+                    }
+                }
+            });
+            let countData = 0;
+            todayChatsCountData.forEach(elem => {
+                countData += parseInt(elem.todayChatsCount);
+            });
+            if (countData >= 10) {  //(Per day chat limit 10 if user not purchase any subscription)
+                return res.status(staticStatusCode?.ok).json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.CHAT_LIMIT
+                });
+            }
+        }
         if (req.file) {
             const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-            const attachedFileParts = attachedFileUrl.split('/');
-            attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join('/')}`;
+            const attachedFileParts = attachedFileUrl.split("/");
+            attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
             const filePath = req.file.path;
             const ext = path.extname(req.file.originalname).toLowerCase();
             if (ext === ".pdf") {
@@ -120,6 +96,10 @@ const generate = async (req, res) => {
             } else if ([".png", ".jpg", ".jpeg"].includes(ext)) {
                 const ocr = await Tesseract.recognize(filePath, "eng");
                 extractedText = ocr.data.text;
+
+                // Convert image to text
+                const imgBuffer = fs.readFileSync(filePath);
+                imageBase64 = imgBuffer.toString("base64");
             } else {
                 extractedText = "[Unsupported file type]";
             }
@@ -129,15 +109,39 @@ const generate = async (req, res) => {
 
         const fullPrompt = extractedText ? `${question || ""}\n\nFile content:\n${extractedText}` : question;
 
+        let messages = [];
+
+        if (imageBase64) {
+            messages.push({
+                "role": "user",
+                "content": [
+                    { "type": "text", "text": question || "Describe this image and generate a story." },
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": `data:image/${ext.slice(1)};base64,${imageBase64}`
+                        }
+                    }
+                ]
+            });
+        } else {
+            messages.push({
+                "role": "user",
+                "content": fullPrompt
+            });
+        }
+
         const completion = await openai.chat.completions.create({
-            "model": "gpt-4",
-            "messages": [{ role: "user", content: fullPrompt }],
+            "model": "gpt-4o",
+            "messages": messages,
+            "max_tokens": 1000
         });
 
         const answer = completion.choices[0].message.content;
         const createChatHistory = await ChatHistory.create({
             "id": crypto.randomBytes(6).toString("hex"),
             "userId": userId,
+            "todayChatsCount": 1,
             "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
         });
 
@@ -240,7 +244,10 @@ const continueChat = async (req, res) => {
             const userId = req?.user?.id;
             let question = req?.body?.question || "";
             let extractedText = "";
+            let imageBase64 = "";
+            let ext = "";
             let attachedFileModifiedPath = null;
+
             const chat = await ChatHistory.findOne({ "where": { "id": chatId, "userId": userId } });
             if (!chat) {
                 return res.status(staticStatusCode?.ok)
@@ -249,10 +256,39 @@ const continueChat = async (req, res) => {
                         "message": staticMessage?.CHAT_NOT_FOUND
                     });
             } else {
+                const subscriptionUsed = await User.findOne({
+                    "where": {
+                        "id": userId,
+                        "useSubscription": false
+                    }
+                });
+                if (subscriptionUsed?.useSubscription === false) {
+                    const startOfToday = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
+                    const endOfToday = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
+
+                    const todayChatsCountData = await ChatHistory.findAll({
+                        "where": {
+                            "userId": userId,
+                            "createdAt": {
+                                [Op.between]: [startOfToday, endOfToday],
+                            }
+                        }
+                    });
+                    let countData = 0;
+                    todayChatsCountData.forEach(elem => {
+                        countData += elem.todayChatsCount;
+                    });
+                    if (countData >= 10) {  //(Per day chat limit 10 if user not purchase any subscription)
+                        return res.status(staticStatusCode?.ok).json({
+                            "status": staticStatus?.FALSE,
+                            "message": staticMessage?.CHAT_LIMIT
+                        });
+                    }
+                }
                 if (req.file) {
                     const attachedFileUrl = `${req.file?.destination}/${req.file?.filename}`;
-                    const attachedFileParts = attachedFileUrl.split('/');
-                    attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join('/')}`;
+                    const attachedFileParts = attachedFileUrl.split("/");
+                    attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
                     const filePath = req.file.path;
                     const ext = path.extname(req.file.originalname).toLowerCase();
                     if (ext === ".pdf") {
@@ -275,6 +311,10 @@ const continueChat = async (req, res) => {
                     } else if ([".png", ".jpg", ".jpeg"].includes(ext)) {
                         const ocr = await Tesseract.recognize(filePath, "eng");
                         extractedText = ocr.data.text;
+
+                        // Convert image to text
+                        const imgBuffer = fs.readFileSync(filePath);
+                        imageBase64 = imgBuffer.toString("base64");
                     } else {
                         extractedText = "[Unsupported file type]";
                     }
@@ -284,13 +324,47 @@ const continueChat = async (req, res) => {
 
                 const fullPrompt = extractedText ? `${question || ""}\n\nFile content:\n${extractedText}` : question;
 
+                let messages = [];
+
+                if (imageBase64) {
+                    messages.push({
+                        "role": "user",
+                        "content": [
+                            { "type": "text", "text": question || "Describe this image and generate a story." },
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": `data:image/${ext.slice(1)};base64,${imageBase64}`
+                                }
+                            }
+                        ]
+                    });
+                } else {
+                    messages.push({
+                        "role": "user",
+                        "content": fullPrompt
+                    });
+                }
+
                 const completion = await openai.chat.completions.create({
-                    "model": "gpt-4",
-                    "messages": [{ role: "user", content: fullPrompt }],
+                    "model": "gpt-4o",
+                    "messages": messages,
+                    "max_tokens": 1000
                 });
 
                 const answer = completion.choices[0].message.content;
 
+                const updateChatHistory = await ChatHistory.update(
+                    {
+                        "todayChatsCount": (parseInt(chat?.todayChatsCount) + 1),
+                        "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                    },
+                    {
+                        "where": {
+                            "id": chatId,
+                            "userId": userId
+                        }
+                    });
                 const createChatData = await ChatData.create({
                     "id": crypto.randomBytes(6).toString("hex"),
                     "userId": userId,
@@ -300,7 +374,7 @@ const continueChat = async (req, res) => {
                     "file": attachedFileModifiedPath,
                     "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
                 });
-                if (createChatData) {
+                if (createChatData && updateChatHistory[0] > 0) {
                     return res.status(staticStatusCode?.ok)
                         .json({
                             "status": staticStatus?.TRUE,

@@ -30,7 +30,13 @@ const validateUser = async (data) => {
                 .label("Mobile Number"),
 
             "address": Joi.string()
-                .label("Picture"),
+                .label("address"),
+
+            "state": Joi.string()
+                .label("state"),
+
+            "grade": Joi.string()
+                .label("address"),
 
             "userType": Joi.string()
                 .trim()

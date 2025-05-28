@@ -1,7 +1,7 @@
 const { Op } = require("sequelize");
 const moment = require("moment");
 const crypto = require("crypto");
-const bcrypt = require("bcrypt")
+const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const excelJS = require("exceljs");
 const axios = require("axios");
@@ -18,6 +18,7 @@ const env = require("dotenv");
 env.config();
 const envAccessToken = process.env.ACCESS_TOKEN;
 const envRefreshToken = process.env.REFRESH_TOKEN;
+const envImageUrl = process.env.DEV_MODE === "true" ? process.env.DEV_IMAGE_URL : process.env.PROD_IMAGE_URL;
 
 const { sendEmail } = require("../static/function/mailSend");
 const { validateUser, validateUserPassword } = require("../middleware/validation");
@@ -245,6 +246,7 @@ const existEmailOrPassword = async (data) => {
         };
     }
 };
+
 //For admin
 const adminLogin = async (req, res) => {
     try {
@@ -342,6 +344,7 @@ const adminLogin = async (req, res) => {
             });
     }
 };
+
 //for user
 const verifyGoogleToken = async (token) => {
     try {
@@ -355,6 +358,7 @@ const verifyGoogleToken = async (token) => {
         return { "status": false, "error": error.message };
     }
 };
+
 //For user
 const userLogin = async (req, res) => {
     try {
@@ -380,6 +384,7 @@ const userLogin = async (req, res) => {
                     "name": req?.body?.userName || verifyResult?.payload?.name,
                     "email": email,
                     "contactNumber": req?.body?.contactNumber,
+                    "profilePic": verifyResult?.payload?.picture,
                     "address": req?.body?.address,
                     "userType": staticUser?.USER,
                     "provider": provider,
@@ -464,7 +469,7 @@ const userLogin = async (req, res) => {
                         });
                 }
             } else {
-                if (findEmailData?.userType !== staticUser?.USER && findEmailData?.isActive === staticStatus?.FALSE ) {
+                if (findEmailData?.userType !== staticUser?.USER && findEmailData?.isActive === staticStatus?.FALSE) {
                     return res.status(staticStatusCode?.ok)
                         .json({
                             "status": staticStatus?.FALSE,
@@ -699,6 +704,7 @@ const userLogin = async (req, res) => {
             });
     }
 };
+
 //For user
 const matchLoginOtp = async (req, res) => {
     try {
@@ -764,6 +770,7 @@ const matchLoginOtp = async (req, res) => {
             });
     }
 };
+
 //For user
 const resendLoginOtp = async (req, res) => {
     try {
@@ -837,6 +844,7 @@ const resendLoginOtp = async (req, res) => {
             });
     }
 };
+
 //For admin & user
 const update = async (req, res) => {
     try {
@@ -857,6 +865,8 @@ const update = async (req, res) => {
                         "name": req?.body?.userName,
                         "contactNumber": req?.body?.contactNumber,
                         "address": req?.body?.address,
+                        "state": req?.body?.state,
+                        "grade": req?.body?.grade,
                         "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
                     },
                     { "where": { "id": req?.user?.id } }
@@ -894,6 +904,7 @@ const update = async (req, res) => {
             });
     }
 };
+
 //For admin
 const getAll = async (req, res) => {
     try {
@@ -980,7 +991,48 @@ const getAll = async (req, res) => {
             });
     }
 };
+
 //For user details
+const getUserDetails = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER) {
+            let userId;
+            if (req?.user?.userType === staticUser?.ADMIN) {
+                userId = req.query?.userId;
+            } else {
+                userId = req?.user?.id;
+            }
+            const userData = await User.findOne({
+                "where": { "id": userId },
+                "attributes": { "exclude": ["password"] }
+            });
+            if (!userData) {
+                return res.status(staticStatusCode?.ok).json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.USER_NOT_FOUND
+                });
+            } else {
+                return res.status(staticStatusCode?.ok).json({
+                    "status": staticStatus?.TRUE,
+                    "message": staticMessage?.USER_FOUND,
+                    "data": userData
+                });
+            }
+        } else {
+            return res.status(staticStatusCode?.unauthorized).json({
+                "status": staticStatus?.FALSE,
+                "message": staticMessage?.UNAUTHORIZED
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            "status": staticStatus?.FALSE,
+            "message": `${error}`
+        });
+    }
+};
+
+//For user, subscription, prompts details
 const get = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER) {
@@ -1043,6 +1095,7 @@ const get = async (req, res) => {
         });
     }
 };
+
 //For admin & user
 const updatePassword = async (req, res) => {
     try {
@@ -1147,6 +1200,7 @@ const updatePassword = async (req, res) => {
             });
     }
 };
+
 //For admin
 const forgetPassword = async (req, res) => {
     try {
@@ -1213,6 +1267,7 @@ const forgetPassword = async (req, res) => {
             });
     }
 };
+
 //For admin
 const resendOtp = async (req, res) => {
     try {
@@ -1279,6 +1334,7 @@ const resendOtp = async (req, res) => {
             });
     }
 };
+
 //For admin & user
 const matchOtp = async (req, res) => {
     try {
@@ -1344,6 +1400,7 @@ const matchOtp = async (req, res) => {
             });
     }
 };
+
 //For user
 const forgetUserPassword = async (req, res) => {
     try {
@@ -1414,6 +1471,7 @@ const forgetUserPassword = async (req, res) => {
             });
     }
 };
+
 //For user
 const resendForgetPasswordOtp = async (req, res) => {
     try {
@@ -1484,6 +1542,7 @@ const resendForgetPasswordOtp = async (req, res) => {
             });
     }
 };
+
 //For admin & user
 const changePassword = async (req, res) => {
     try {
@@ -1535,27 +1594,36 @@ const changePassword = async (req, res) => {
                             "message": staticMessage?.USER_NOT_FOUND
                         });
                 } else {
-                    const isMatch = await bcrypt.compare(newPassword, findUser?.password);
-                    if (!isMatch) {
-                        if (newPassword !== confirmPassword) {
-                            return res.status(staticStatusCode?.badRequest)
+                    if (findUser?.password !== null) {
+                        const isMatch = await bcrypt.compare(newPassword, findUser?.password);
+                        if (!isMatch) {
+                            return res.status(staticStatusCode?.ok)
                                 .json({
                                     "status": staticStatus?.FALSE,
                                     "isChangePassword": staticStatus?.TRUE,
-                                    "message": staticMessage?.NEW_PASSWORD_AND_CONFIRM_PASSWORD_NOT_SAME
+                                    "message": staticMessage?.OLD_PASSWORD_AND_NEW_PASSWORD_ARE_SAME
                                 });
-                        } else {
-                            const salt = 10;
-                            const hashNewPassword = await bcrypt.hash(newPassword, salt);
-                            const updateUser = await User.update(
-                                {
-                                    "password": hashNewPassword,
-                                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
-                                },
-                                { "where": { "email": findUser?.email } }
-                            );
-                            const subject = "Dear sir/ma'am your new password";
-                            const message = `Hi ${findUser?.name},
+                        }
+                    }
+                    if (newPassword !== confirmPassword) {
+                        return res.status(staticStatusCode?.badRequest)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isChangePassword": staticStatus?.TRUE,
+                                "message": staticMessage?.NEW_PASSWORD_AND_CONFIRM_PASSWORD_NOT_SAME
+                            });
+                    } else {
+                        const salt = 10;
+                        const hashNewPassword = await bcrypt.hash(newPassword, salt);
+                        const updateUser = await User.update(
+                            {
+                                "password": hashNewPassword,
+                                "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                            },
+                            { "where": { "email": findUser?.email } }
+                        );
+                        const subject = "Dear sir/ma'am your new password";
+                        const message = `Hi ${findUser?.name},
                             <br>
                             Your password is update successfully.
                             <br>
@@ -1563,35 +1631,28 @@ const changePassword = async (req, res) => {
                             <br>
                             Thank you,
                             AI Admin Team.`;
-                            const emailSend = await sendEmail(subject, message, findUser?.email);
-                            if (updateUser[0] > 0 && emailSend.status === staticStatus?.TRUE) {
-                                return res.status(staticStatusCode?.ok)
-                                    .json({
-                                        "status": staticStatus?.TRUE,
-                                        "isChangePassword": staticStatus?.TRUE,
-                                        "message": staticMessage?.PASSWORD_UPDATE,
-                                    });
-                            } else {
-                                return res.status(staticStatusCode?.ok)
-                                    .json({
-                                        "status": staticStatus?.FALSE,
-                                        "isChangePassword": staticStatus?.TRUE,
-                                        "message": staticMessage?.PASSWORD_NOT_UPDATE,
-                                    });
-                            }
+                        const emailSend = await sendEmail(subject, message, findUser?.email);
+                        if (updateUser[0] > 0 && emailSend.status === staticStatus?.TRUE) {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.TRUE,
+                                    "isChangePassword": staticStatus?.TRUE,
+                                    "message": staticMessage?.PASSWORD_UPDATE,
+                                });
+                        } else {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.FALSE,
+                                    "isChangePassword": staticStatus?.TRUE,
+                                    "message": staticMessage?.PASSWORD_NOT_UPDATE,
+                                });
                         }
-                    } else {
-                        return res.status(staticStatusCode?.ok)
-                            .json({
-                                "status": staticStatus?.FALSE,
-                                "isChangePassword": staticStatus?.TRUE,
-                                "message": staticMessage?.OLD_PASSWORD_AND_NEW_PASSWORD_ARE_SAME
-                            });
                     }
                 }
             }
         }
     } catch (error) {
+        console.log(error)
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
@@ -1600,6 +1661,7 @@ const changePassword = async (req, res) => {
             });
     }
 };
+
 //For admin & user
 const refreshLogin = async (req, res) => {
     try {
@@ -1681,6 +1743,7 @@ const refreshLogin = async (req, res) => {
             });
     }
 };
+
 //For admin
 const updateActiveStatus = async (req, res) => {
     try {
@@ -1731,6 +1794,7 @@ const updateActiveStatus = async (req, res) => {
             });
     }
 };
+
 //For admin
 const downloadUserDetails = async (req, res) => {
     try {
@@ -1852,6 +1916,7 @@ const downloadUserDetails = async (req, res) => {
             });
     }
 };
+
 //For admin
 const getDetails = async (req, res) => {
     try {
@@ -1964,6 +2029,7 @@ const getDetails = async (req, res) => {
             });
     }
 };
+
 //For admin & user
 const deleteUser = async (req, res) => {
     try {
@@ -2000,12 +2066,79 @@ const deleteUser = async (req, res) => {
     }
 };
 
+const updateProfilePic = async (req, res) => {
+    try {
+        if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
+            const id = req?.user?.id;
+            const user = await User.findOne({ "where": { "id": id } });
+            if (!user) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "isUpdate": staticStatus?.TRUE,
+                        "message": staticMessage?.USER_NOT_FOUND
+                    });
+            } else {
+                if (req.file) {
+                    const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                    const attachedFileParts = attachedFileUrl.split("/");
+                    const attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+                    const updateResult = await User.update(
+                        {
+                            "profilePic": attachedFileModifiedPath,
+                            "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                        },
+                        { "where": { "id": req?.user?.id } }
+                    );
+                    if (updateResult[0] > 0) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.TRUE,
+                                "isUpdate": staticStatus?.TRUE,
+                                "message": staticMessage?.UPDATE_SUCCESS
+                            });
+                    } else {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isUpdate": staticStatus?.TRUE,
+                                "message": staticMessage?.UPDATE_NOT_SUCCESS
+                            });
+                    }
+                } else {
+                    return res.status(staticStatusCode?.badRequest)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isUpdate": staticStatus?.TRUE,
+                            "message": staticMessage?.PROVIDE_IMAGES
+                        });
+                }
+            }
+        } else {
+            return res.status(staticStatusCode?.unauthorized)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "isUpdate": staticStatus?.TRUE,
+                    "message": staticMessage?.UNAUTHORIZED
+                });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "isUpdate": staticStatus?.TRUE,
+                "message": `${error}`
+            });
+    }
+};
+
 module.exports = {
     isExistName,
     registration,
     adminLogin,
     userLogin,
     getAll,
+    getUserDetails,
     get,
     update,
     updatePassword,
@@ -2022,4 +2155,5 @@ module.exports = {
     downloadUserDetails,
     getDetails,
     deleteUser,
+    updateProfilePic
 };

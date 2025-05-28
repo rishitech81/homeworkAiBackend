@@ -81,6 +81,7 @@ module.exports = {
     "CHAT_SAVE": "Chat save.",
     "CHAT_NOT_SAVE": "Chat not save.",
     "FAILED_TO_GENERATE_ANSWER": "Failed to generate answer.",
+    "CHAT_LIMIT": "Chat limit (10 per day) reached. Try again tomorrow.",
 
     //SUBJECT
     "SUBJECT_EXIST": "This subject already exist.",
@@ -96,6 +97,8 @@ module.exports = {
     "SUBJECT_DELETE": "Subject delete successfully.",
     "SUBJECT_NOT_DELETE": "Subject not delete.",
 
-    "USER_NOT_PURCHASE_SUBSCRIPTION":"User not purchase any subscription.",
-    "USER_PURCHASE_SUBSCRIPTION":"User purchase subscription.",
+    "USER_NOT_PURCHASE_SUBSCRIPTION": "User not purchase any subscription.",
+    "USER_PURCHASE_SUBSCRIPTION": "User purchase subscription.",
+
+    "PROVIDE_IMAGES": "Provide any images"
 };

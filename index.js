@@ -50,9 +50,8 @@ cron.schedule("*/2 * * * *", async () => {
 
 cron.schedule("* * * * *", async () => {
   try {
-    const today = moment().startOf("day").toDate();
-    const tomorrow = moment().add(1, "days").startOf("day").toDate();
-
+    const today = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
+    const tomorrow = moment().add(1, "days").startOf("day").format("YYYY-MM-DD HH:mm:ss");
     // Update active subscriptions
     await UserSubscription.update(
       {
@@ -62,8 +61,7 @@ cron.schedule("* * * * *", async () => {
       {
         "where": {
           "activeDate": {
-            [Op.gte]: today,
-            [Op.lt]: tomorrow
+            [Op.between]: [today, tomorrow]
           }
         }
       }
@@ -79,12 +77,12 @@ cron.schedule("* * * * *", async () => {
       {
         "where": {
           "expireDate": {
-            [Op.gte]: today,
-            [Op.lt]: tomorrow
+            [Op.between]: [today, tomorrow]
           }
         }
       }
     );
+
   } catch (error) {
     console.error("[CRON] Error updating subscription statuses:", error);
   }

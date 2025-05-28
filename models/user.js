@@ -32,7 +32,19 @@ const user = sequelize.define("User", {
         "type": DataTypes.STRING,
         "allowNull": true
     },
+    "profilePic": {
+        "type": DataTypes.STRING,
+        "allowNull": true
+    },
     "address": {
+        "type": DataTypes.STRING,
+        "allowNull": true
+    },
+    "state": {
+        "type": DataTypes.STRING,
+        "allowNull": true
+    },
+    "grade": {
         "type": DataTypes.STRING,
         "allowNull": true
     },

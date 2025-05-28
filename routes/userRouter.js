@@ -2,8 +2,8 @@ const express = require("express");
 const router = express.Router();
 
 const jwtAuthentication = require("../middleware/jwtAuth");
-
 const userController = require("../controllers/userController");
+const upload = require("../middleware/image");
 
 module.exports = () => {
     router.post("/name", userController?.isExistName);
@@ -15,6 +15,7 @@ module.exports = () => {
 
     router.get("/get", jwtAuthentication?.jwtAuth, userController?.get);
 
+    router.put("/update-profile-picture", jwtAuthentication?.jwtAuth, upload?.profilePicData, userController?.updateProfilePic);
     router.put("/update", jwtAuthentication?.jwtAuth, userController?.update);
     router.put("/update-password", jwtAuthentication?.jwtAuth, userController?.updatePassword);
 
@@ -35,6 +36,7 @@ module.exports = () => {
     router.put("/update-status", jwtAuthentication?.jwtAuth, userController?.updateActiveStatus);
     router.get("/download", jwtAuthentication?.jwtAuth, userController?.downloadUserDetails);
     router.get("/get-details", jwtAuthentication?.jwtAuth, userController?.getDetails);
+    router.get("/details", jwtAuthentication?.jwtAuth, userController?.getUserDetails);
     router.delete("/delete", userController?.deleteUser);
 
     return router;

@@ -13,7 +13,12 @@ const ChatHistory = sequelize.define("ChatHistory", {
     },
     "subjectId": {
         "type": DataTypes.STRING,
+        "allowNull": true
+    },
+    "todayChatsCount": {
+        "type": DataTypes.TEXT("long"),
         "allowNull": true,
+        "default":0
     },
     "createdAt": {
         "type": DataTypes.DATE,
