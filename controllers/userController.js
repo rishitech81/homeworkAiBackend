@@ -1596,7 +1596,7 @@ const changePassword = async (req, res) => {
                 } else {
                     if (findUser?.password !== null) {
                         const isMatch = await bcrypt.compare(newPassword, findUser?.password);
-                        if (!isMatch) {
+                        if (isMatch) {
                             return res.status(staticStatusCode?.ok)
                                 .json({
                                     "status": staticStatus?.FALSE,
