@@ -469,75 +469,84 @@ const userLogin = async (req, res) => {
                         });
                 }
             } else {
-                if (findEmailData?.userType !== staticUser?.USER && findEmailData?.isActive === staticStatus?.FALSE) {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.FALSE,
-                            "isLogin": staticStatus?.TRUE,
-                            "message": staticMessage?.USER_NOT_ACTIVE,
-                            "data": {
-                                "message": staticMessage?.USER_NOT_FOUND
-                            }
-                        });
-                }
-                const payload = {
-                    "id": findEmailData?.id,
-                    "name": findEmailData?.name,
-                    "email": findEmailData?.email,
-                    "userType": findEmailData?.userType
-                };
-                const accessTokenSecret = jwt.sign(payload, envAccessToken, {});
-                if (!accessTokenSecret && Object.keys(accessTokenSecret).length < staticStatus?.ZERO) {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.FALSE,
-                            "isLogin": staticStatus?.TRUE,
-                            "message": staticMessage?.LOGIN_FAILED
-                        });
-                }
+                if (findEmailData?.userType === staticUser?.USER) {
+                    if (findEmailData?.isActive === staticStatus?.FALSE) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isLogin": staticStatus?.TRUE,
+                                "message": staticMessage?.USER_NOT_ACTIVE,
+                                "data": {
+                                    "message": staticMessage?.USER_NOT_FOUND
+                                }
+                            });
+                    }
+                    const payload = {
+                        "id": findEmailData?.id,
+                        "name": findEmailData?.name,
+                        "email": findEmailData?.email,
+                        "userType": findEmailData?.userType
+                    };
+                    const accessTokenSecret = jwt.sign(payload, envAccessToken, {});
+                    if (!accessTokenSecret && Object.keys(accessTokenSecret).length < staticStatus?.ZERO) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isLogin": staticStatus?.TRUE,
+                                "message": staticMessage?.LOGIN_FAILED
+                            });
+                    }
 
-                const refreshTokenSecret = jwt.sign(payload, envRefreshToken, {});
-                if (!refreshTokenSecret && Object.keys(refreshTokenSecret).length < staticStatus?.ZERO) {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.FALSE,
-                            "isLogin": staticStatus?.TRUE,
-                            "message": staticMessage?.LOGIN_FAILED
-                        });
-                }
+                    const refreshTokenSecret = jwt.sign(payload, envRefreshToken, {});
+                    if (!refreshTokenSecret && Object.keys(refreshTokenSecret).length < staticStatus?.ZERO) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isLogin": staticStatus?.TRUE,
+                                "message": staticMessage?.LOGIN_FAILED
+                            });
+                    }
 
-                const userTokenData = await UserToken.findOne({ "where": { "id": findEmailData?.id } });
-                if (userTokenData && Object.keys(userTokenData).length > staticStatus?.ZERO) {
-                    await UserToken.destroy({ "where": { "id": findEmailData?.id } });
-                }
-                const addUserToken = await UserToken.create({
-                    "id": findEmailData?.id,
-                    "email": findEmailData?.email,
-                    "accessToken": accessTokenSecret,
-                    "refreshToken": refreshTokenSecret,
-                    "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
-                });
-                if (!addUserToken && Object.keys(addUserToken).length < staticStatus?.ZERO) {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.FALSE,
-                            "isLogin": staticStatus?.TRUE,
-                            "message": staticMessage?.LOGIN_FAILED
-                        });
-                }
-                const userData = findEmailData.get({ "plain": true });
-                delete userData?.password;
-                Object.assign(userData, {
-                    "accessToken": accessTokenSecret,
-                    "refreshToken": refreshTokenSecret
-                });
-                return res.status(staticStatusCode?.ok)
-                    .json({
-                        "status": staticStatus?.TRUE,
-                        "isLogin": staticStatus?.TRUE,
-                        "message": staticMessage?.LOGIN_SUCCESS,
-                        "data": userData
+                    const userTokenData = await UserToken.findOne({ "where": { "id": findEmailData?.id } });
+                    if (userTokenData && Object.keys(userTokenData).length > staticStatus?.ZERO) {
+                        await UserToken.destroy({ "where": { "id": findEmailData?.id } });
+                    }
+                    const addUserToken = await UserToken.create({
+                        "id": findEmailData?.id,
+                        "email": findEmailData?.email,
+                        "accessToken": accessTokenSecret,
+                        "refreshToken": refreshTokenSecret,
+                        "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
                     });
+                    if (!addUserToken && Object.keys(addUserToken).length < staticStatus?.ZERO) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isLogin": staticStatus?.TRUE,
+                                "message": staticMessage?.LOGIN_FAILED
+                            });
+                    }
+                    const userData = findEmailData.get({ "plain": true });
+                    delete userData?.password;
+                    Object.assign(userData, {
+                        "accessToken": accessTokenSecret,
+                        "refreshToken": refreshTokenSecret
+                    });
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.TRUE,
+                            "isLogin": staticStatus?.TRUE,
+                            "message": staticMessage?.LOGIN_SUCCESS,
+                            "data": userData
+                        });
+                } else {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "isLogin": staticStatus?.TRUE,
+                            "message": staticMessage?.LOGIN_FAILED
+                        });
+                }
             }
         } else if (req?.body?.email && req?.body?.password) {
             const loginData = {

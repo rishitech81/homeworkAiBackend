@@ -4,6 +4,7 @@ const fs = require("fs");
 
 const attachedFiles = "./images/attachedFiles";
 const profilePic = "./images/profilePic";
+
 if (!fs.existsSync(attachedFiles)) {
     fs.mkdirSync(attachedFiles, { "recursive": true });
 }
@@ -11,6 +12,7 @@ if (!fs.existsSync(attachedFiles)) {
 if (!fs.existsSync(profilePic)) {
     fs.mkdirSync(profilePic, { "recursive": true });
 }
+
 const storage = multer.diskStorage({
     destination: function (req, file, cb) {
         if (file.fieldname === "attachedFile") {
@@ -33,7 +35,7 @@ const upload = multer({
     "storage": storage,
     fileFilter: function (req, file, cb) {
         if (file.fieldname === "attachedFile") {
-            if (!file.originalname.match(/\.(png|jpg|jpeg|pdf|docx|ppt|pptx)$/)) {
+            if (!file.originalname.match(/\.(png|jpg|jpeg|pdf|docx|ppt|pptx|mp3|wav|m4a|ogg)$/)) {
                 return cb(new Error("only allow png, jpg, jpeg, pdf, docx, ppt, pptx format"), false);
             }
         } else if (file.fieldname === "profilePic") {

@@ -1,14 +1,14 @@
 const { Op, where } = require("sequelize");
 const sequelize = require("../config/database");
-const moment = require("moment");
 const crypto = require("crypto");
-const OpenAI = require("openai");
 const path = require("path");
-const fs = require("fs");
 const pdfParse = require("pdf-parse");
 const officeParser = require("officeparser");
 const mammoth = require("mammoth");
 const Tesseract = require("tesseract.js");
+const fs = require("fs");
+const moment = require("moment");
+const { OpenAI } = require("openai");
 const staticMessage = require("../static/message");
 const staticStatus = require("../static/status");
 const staticStatusCode = require("../static/statusCode");
@@ -24,161 +24,178 @@ const openai = new OpenAI({
     "apiKey": process.env.OPENAI_API_KEY,
 });
 
-const generate = async (req, res) => {
-    try {
-        if (!(req?.user && req?.user?.userType === staticUser?.USER)) {
-            return res.status(staticStatusCode?.unauthorized)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.UNAUTHORIZED
-                });
-        }
-        const userId = req?.user?.id;
-        let question = req?.body?.question || "";
-        let extractedText = "";
-        let imageBase64 = "";
-        let ext = "";
-        let attachedFileModifiedPath = null;
+const processAudio = async (filePath, type) => {
+    const fileStream = fs.createReadStream(filePath);
+    const result = await openai.audio.transcriptions.create({
+        file: fileStream,
+        model: "whisper-1",
+        response_format: "json",
+        language: "en"
+    });
+    return result?.text || "[No transcription found]";
+};
 
-        const subscriptionUsed = await User.findOne({
-            "where": {
-                "id": userId,
-                "useSubscription": false
-            }
+const processPDF = async (filePath, question) => {
+    const dataBuffer = fs.readFileSync(filePath);
+    const pdfData = await pdfParse(dataBuffer);
+    const extractedText = pdfData.text;
+    const fullPrompt = extractedText ? `${question || ""}\n\nFile content:\n${extractedText}` : question;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: fullPrompt }],
+        max_tokens: 1000
+    });
+
+    return completion.choices[0].message.content;
+};
+
+const processDocx = async (filePath, question) => {
+    const result = await mammoth.extractRawText({ path: filePath });
+    const extractedText = result.value;
+    const fullPrompt = extractedText ? `${question || ""}\n\nFile content:\n${extractedText}` : question;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: fullPrompt }],
+        max_tokens: 1000
+    });
+
+    return completion.choices[0].message.content;
+};
+
+const processPPT = (filePath, question) => {
+    return new Promise((resolve, reject) => {
+        officeParser.parseOffice(filePath, async (data, err) => {
+            if (err) return reject(err);
+            const extractedText = data;
+            const fullPrompt = extractedText ? `${question || ""}\n\nFile content:\n${extractedText}` : question;
+
+            const completion = await openai.chat.completions.create({
+                model: "gpt-4o",
+                messages: [{ role: "user", content: fullPrompt }],
+                max_tokens: 1000
+            });
+
+            resolve(completion.choices[0].message.content);
         });
-        if (subscriptionUsed?.useSubscription === false) {
-            const startOfToday = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
-            const endOfToday = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
+    });
+};
 
-            const todayChatsCountData = await ChatHistory.findAll({
-                "where": {
-                    "userId": userId,
-                    "createdAt": {
-                        [Op.between]: [startOfToday, endOfToday],
-                    }
-                }
-            });
-            let countData = 0;
-            todayChatsCountData.forEach(elem => {
-                countData += parseInt(elem.todayChatsCount);
-            });
-            if (countData >= 10) {  //(Per day chat limit 10 if user not purchase any subscription)
-                return res.status(staticStatusCode?.ok).json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.CHAT_LIMIT
-                });
-            }
-        }
-        if (req.file) {
-            const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-            const attachedFileParts = attachedFileUrl.split("/");
-            attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-            const filePath = req.file.path;
-            const ext = path.extname(req.file.originalname).toLowerCase();
-            if (ext === ".pdf") {
-                const dataBuffer = fs.readFileSync(filePath);
-                const pdfData = await pdfParse(dataBuffer);
-                extractedText = pdfData.text;
+const processImage = async (filePath, ext, question) => {
+    const imageBuffer = fs.readFileSync(filePath);
+    const imageBase64 = imageBuffer.toString("base64");
 
-            } else if (ext === ".docx") {
-                const result = await mammoth.extractRawText({ path: filePath });
-                extractedText = result.value;
-            } else if ([".ppt", ".pptx"].includes(ext)) {
-                await new Promise((resolve, reject) => {
-                    officeParser.parseOffice(filePath, (data, err) => {
-                        if (err) reject(err);
-                        else {
-                            extractedText = data;
-                            resolve();
-                        }
-                    });
-                });
-            } else if ([".png", ".jpg", ".jpeg"].includes(ext)) {
-                const ocr = await Tesseract.recognize(filePath, "eng");
-                extractedText = ocr.data.text;
-
-                // Convert image to text
-                const imgBuffer = fs.readFileSync(filePath);
-                imageBase64 = imgBuffer.toString("base64");
-            } else {
-                extractedText = "[Unsupported file type]";
-            }
-
-            // fs.unlinkSync(filePath); // Remove file after processing
-        }
-
-        const fullPrompt = extractedText ? `${question || ""}\n\nFile content:\n${extractedText}` : question;
-
-        let messages = [];
-
-        if (imageBase64) {
-            messages.push({
-                "role": "user",
-                "content": [
-                    { "type": "text", "text": question || "Describe this image and generate a story." },
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+            {
+                role: "user",
+                content: [
+                    { type: "text", text: question || "Describe this image and generate a story." },
                     {
-                        "type": "image_url",
-                        "image_url": {
-                            "url": `data:image/${ext.slice(1)};base64,${imageBase64}`
+                        type: "image_url",
+                        image_url: {
+                            url: `data:image/${ext.slice(1)};base64,${imageBase64}`
                         }
                     }
                 ]
-            });
-        } else {
-            messages.push({
-                "role": "user",
-                "content": fullPrompt
+            }
+        ],
+        max_tokens: 1000
+    });
+    return completion.choices[0].message.content;
+};
+
+const generate = async (req, res) => {
+    try {
+        // Authorization check
+        if (!(req?.user && req?.user?.userType === staticUser?.USER)) {
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED
             });
         }
 
-        const completion = await openai.chat.completions.create({
-            "model": "gpt-4o",
-            "messages": messages,
-            "max_tokens": 1000
-        });
+        const userId = req.user.id;
+        const question = req.body?.question || "";
+        let answer = "";
+        let attachedFileModifiedPath = null;
+        let type = req.body?.type;
 
-        const answer = completion.choices[0].message.content;
+        // Handle file input
+        if (req.file) {
+            const filePath = req.file.path;
+            const ext = path.extname(req.file.originalname).toLowerCase();
+            const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+            const attachedFileParts = attachedFileUrl.split("/");
+            attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+            // Use helper modules
+            if ([".mp3", ".wav", ".m4a", ".ogg"].includes(ext)) {
+                answer = await processAudio(filePath, type);
+            } else if (ext === ".pdf") {
+                answer = await processPDF(filePath, question);
+            } else if (ext === ".docx") {
+                answer = await processDocx(filePath, question);
+            } else if ([".ppt", ".pptx"].includes(ext)) {
+                answer = await processPPT(filePath, question);
+            } else if ([".png", ".jpg", ".jpeg"].includes(ext)) {
+                answer = await processImage(filePath, ext, question, type);
+            } else {
+                answer = "[Unsupported file type]";
+            }
+            // fs.unlinkSync(filePath);
+        } else {
+            const fullPrompt = question;
+
+            const completion = await openai.chat.completions.create({
+                model: "gpt-4o",
+                messages: [{ role: "user", content: fullPrompt }],
+                max_tokens: 1000
+            });
+
+            answer = completion.choices[0].message.content;
+        }
+        // Create chat history
         const createChatHistory = await ChatHistory.create({
-            "id": crypto.randomBytes(6).toString("hex"),
-            "userId": userId,
-            "todayChatsCount": 1,
-            "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+            id: crypto.randomBytes(6).toString("hex"),
+            userId,
+            createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
         });
 
         const createChatData = await ChatData.create({
-            "id": crypto.randomBytes(6).toString("hex"),
-            "userId": userId,
-            "chatId": createChatHistory?.id,
-            "question": question,
-            "answer": answer,
-            "file": attachedFileModifiedPath,
-            "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+            id: crypto.randomBytes(6).toString("hex"),
+            userId,
+            chatId: createChatHistory.id,
+            question,
+            answer: answer,
+            file: attachedFileModifiedPath,
+            createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
         });
+
         if (createChatHistory && createChatData) {
-            return res.status(staticStatusCode?.ok)
-                .json({
-                    "status": staticStatus?.TRUE,
-                    "message": {
-                        "id": createChatHistory?.id,
-                        "userId": userId,
-                        "question": question,
-                        "fileUsed": attachedFileModifiedPath,
-                        "answer": answer
-                    }
-                });
+            return res.status(staticStatusCode?.ok).json({
+                status: staticStatus?.TRUE,
+                message: {
+                    id: createChatHistory.id,
+                    userId,
+                    question,
+                    fileUsed: attachedFileModifiedPath,
+                    answer: answer
+                }
+            });
         } else {
-            return res.status(staticStatusCode?.ok)
-                .json({
-                    "status": staticStatus?.TRUE,
-                    "message": staticMessage?.FAILED_TO_GENERATE_ANSWER
-                });
+            return res.status(staticStatusCode?.ok).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.FAILED_TO_GENERATE_ANSWER
+            });
         }
     } catch (error) {
-        return res.status(staticStatusCode?.InternalServerError)
-            .json({
-                "status": staticStatus?.FALSE,
-                "message": `${error}`
-            });
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`
+        });
     }
 };
 
