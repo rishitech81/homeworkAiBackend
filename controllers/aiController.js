@@ -3,6 +3,7 @@ const sequelize = require("../config/database");
 const crypto = require("crypto");
 const path = require("path");
 const pdfParse = require("pdf-parse");
+const xlsx = require("xlsx");
 const officeParser = require("officeparser");
 const mammoth = require("mammoth");
 const Tesseract = require("tesseract.js");
@@ -24,7 +25,7 @@ const openai = new OpenAI({
     "apiKey": process.env.OPENAI_API_KEY,
 });
 
-const processAudio = async (filePath, type) => {
+const processAudio = async (filePath) => {
     const fileStream = fs.createReadStream(filePath);
     const result = await openai.audio.transcriptions.create({
         file: fileStream,
@@ -107,6 +108,229 @@ const processImage = async (filePath, ext, question) => {
     return completion.choices[0].message.content;
 };
 
+const processDiagram = async (filePath, question) => {
+    let extractedText = "";
+    let fullPrompt = question;
+
+    if (filePath) {
+        const fileData = fs.readFileSync(filePath, "utf-8");
+        extractedText = fileData;
+        fullPrompt = question
+            ? `${question}\n\nFile content:\n${extractedText}`
+            : extractedText;
+    }
+
+    // if (!fullPrompt) {
+    //     fullPrompt = "Create a flowchart diagram describing a login authentication system.";
+    // }
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+            {
+                role: "user",
+                content: `${fullPrompt}\n\nPlease return the diagram in Mermaid.js format if possible.`,
+            },
+        ],
+        max_tokens: 1000,
+    });
+
+    return completion.choices[0].message.content;
+};
+
+const ParaphraserText = async (question) => {
+    const prompt = `Paraphrase the following sentence using simpler words. Keep it short and under 200 words:\n\n"${question}"`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+            {
+                role: "user",
+                content: prompt,
+            },
+        ],
+        max_tokens: 600,
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+const gradeEssay = async (question) => {
+    const prompt = `
+You are an academic writing evaluator. Grade the following essay out of 100 based on content, structure, grammar, clarity, and originality.
+Provide:
+- Score (/100)
+- Brief feedback on strengths and areas of improvement.
+
+Essay:
+"""
+${question}
+"""
+`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 600,
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+const checkEssay = async (question) => {
+    const prompt = `
+You are an essay reviewer. Check the following essay for:
+- Grammar and punctuation errors
+- Clarity and coherence
+- Structure and logical flow
+- Vocabulary usage
+
+Then provide:
+1. A detailed feedback report (in about 100–150 words)
+2. A score out of 10 based on overall quality
+
+Essay:
+"${question}"
+`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 700,
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+const reviewResearchPaper = async (question) => {
+    const prompt = `
+You are an academic reviewer. Analyze the following research paper text and provide feedback in this **exact format**:
+
+**Summary**:  
+[Write a brief summary here]
+
+**Clarity**:  
+[Comment on whether the text is clear and understandable]
+
+**Methodology**:  
+[Evaluate the method used and whether it's sound and well-explained]
+
+**Contribution**:  
+[Explain if the paper contributes anything new or valuable]
+
+**Structure**:  
+[Assess whether the paper is logically organized]
+
+**Grammar and Style**:  
+[Comment on grammar issues, tone, and readability]
+
+**Overall Score (out of 10)**:  
+[Give a numeric score]
+
+**Suggestions for Improvement**:  
+[List concrete, actionable suggestions]
+
+Now review this paper:
+
+"${question}"
+`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 1000,
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+const generateTest = async (question) => {
+    const prompt = `
+You are a test creator. Based on the following topic or content, generate a test with **5 multiple-choice questions**. For each question, provide:
+
+1. The question
+2. Four options (A, B, C, D)
+3. The correct answer marked clearly
+4. A short explanation for the correct answer
+
+Here is the topic/content:
+"${question}"
+`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 1000,
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+const extractQuizFromText = async (content) => {
+    const prompt = `
+Extract 5 multiple-choice quiz questions from the following content. For each question, provide:
+
+1. The question
+2. Four options labeled A, B, C, D
+3. The correct answer
+4. A brief explanation for the correct answer
+
+Content:
+"${content}"
+`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o", // or "gpt-4"
+        messages: [
+            {
+                role: "user",
+                content: prompt
+            }
+        ],
+        max_tokens: 1000
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+const extractContent = async (filePath, ext) => {
+    if (ext === ".pdf") {
+        const data = await pdfParse(fs.readFileSync(filePath));
+        return data.text;
+    }
+    if (ext === ".docx") {
+        const result = await mammoth.extractRawText({ buffer: fs.readFileSync(filePath) });
+        return result.value;
+    }
+    if (ext === ".xlsx" || ext === ".csv") {
+        const workbook = xlsx.readFile(filePath);
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        return xlsx.utils.sheet_to_csv(sheet);
+    }
+    if ([".png", ".jpg", ".jpeg"].includes(ext)) {
+        const ocr = await Tesseract.recognize(filePath, "eng");
+        return ocr.data.text;
+    }
+    return "[Unsupported file type]";
+};
+
+const generateImportMessage = async (content) => {
+    const prompt = `
+Hi there! I’m your AI assistant importing files and data. Based on the following content, summarize the key points or suggest what kind of analysis or conversion might help:
+
+"${content}"
+`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 800,
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+
 const generate = async (req, res) => {
     try {
         // Authorization check
@@ -121,41 +345,101 @@ const generate = async (req, res) => {
         const question = req.body?.question || "";
         let answer = "";
         let attachedFileModifiedPath = null;
-        let type = req.body?.type;
+        let type = req.body?.type?.toLowerCase();
 
-        // Handle file input
-        if (req.file) {
-            const filePath = req.file.path;
-            const ext = path.extname(req.file.originalname).toLowerCase();
-            const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-            const attachedFileParts = attachedFileUrl.split("/");
-            attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-
-            // Use helper modules
-            if ([".mp3", ".wav", ".m4a", ".ogg"].includes(ext)) {
-                answer = await processAudio(filePath, type);
-            } else if (ext === ".pdf") {
-                answer = await processPDF(filePath, question);
-            } else if (ext === ".docx") {
-                answer = await processDocx(filePath, question);
-            } else if ([".ppt", ".pptx"].includes(ext)) {
-                answer = await processPPT(filePath, question);
-            } else if ([".png", ".jpg", ".jpeg"].includes(ext)) {
-                answer = await processImage(filePath, ext, question, type);
-            } else {
-                answer = "[Unsupported file type]";
+        if (type === "diagramgenerator") {
+            if (req.file) {
+                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                const attachedFileParts = attachedFileUrl.split("/");
+                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
             }
-            // fs.unlinkSync(filePath);
+            answer = await processDiagram(attachedFileModifiedPath, question);
+        } else if (type === "paraphraser") {
+            answer = await ParaphraserText(question);
+        } else if (type === "essaygrader") {
+            answer = await gradeEssay(question);
+        } else if (type === "essaychecker") {
+            answer = await checkEssay(question);
+        } else if (type === "researchpaperreviewer") {
+            if (req.file) {
+                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                const attachedFileParts = attachedFileUrl.split("/");
+                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+                const file = req.file;
+                const ext = path.extname(file.originalname).toLowerCase();
+                let content = await extractContent(file.path, ext);
+
+                answer = await reviewResearchPaper(content);
+            } else {
+                answer = await reviewResearchPaper(question);
+            }
+        } else if (type === "quizextract") {
+            if (req.file) {
+                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                const attachedFileParts = attachedFileUrl.split("/");
+                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+                const file = req.file;
+                const ext = path.extname(file.originalname).toLowerCase();
+                let content = await extractContent(file.path, ext);
+
+                answer = await extractQuizFromText(content);
+            } else {
+                answer = await extractQuizFromText(question);
+            }
+        } else if (type === "import") {
+
+            let content;
+            if (req.file) {
+                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                const attachedFileParts = attachedFileUrl.split("/");
+                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+                const file = req.file;
+                const ext = path.extname(file.originalname).toLowerCase();
+                content = await extractContent(file.path, ext);
+            }
+            if (!content || content.includes("Unsupported")) {
+                fs.unlinkSync(file.path);
+                return res.status(400).json({ status: false, message: "Unsupported or empty file" });
+            }
+
+            answer = await generateImportMessage(content);
         } else {
-            const fullPrompt = question;
+            // Handle file input
+            if (req.file) {
+                const filePath = req.file.path;
+                const ext = path.extname(req.file.originalname).toLowerCase();
+                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                const attachedFileParts = attachedFileUrl.split("/");
+                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
 
-            const completion = await openai.chat.completions.create({
-                model: "gpt-4o",
-                messages: [{ role: "user", content: fullPrompt }],
-                max_tokens: 1000
-            });
+                // Use helper modules
+                if ([".mp3", ".wav", ".m4a", ".ogg"].includes(ext)) {
+                    answer = await processAudio(filePath);
+                } else if (ext === ".pdf") {
+                    answer = await processPDF(filePath, question);
+                } else if (ext === ".docx") {
+                    answer = await processDocx(filePath, question);
+                } else if ([".ppt", ".pptx"].includes(ext)) {
+                    answer = await processPPT(filePath, question);
+                } else if ([".png", ".jpg", ".jpeg"].includes(ext)) {
+                    answer = await processImage(filePath, ext, question);
+                } else {
+                    answer = "[Unsupported file type]";
+                }
+                // fs.unlinkSync(filePath);
+            } else {
+                const fullPrompt = question;
 
-            answer = completion.choices[0].message.content;
+                const completion = await openai.chat.completions.create({
+                    model: "gpt-4o",
+                    messages: [{ role: "user", content: fullPrompt }],
+                    max_tokens: 1000
+                });
+
+                answer = completion.choices[0].message.content;
+            }
         }
         // Create chat history
         const createChatHistory = await ChatHistory.create({
