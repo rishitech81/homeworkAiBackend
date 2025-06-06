@@ -8,6 +8,7 @@
     "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "google-auth-library": "^9.15.1",
+    "google-tts-api": "^2.0.2",
     "joi": "^17.13.3",
     "jsonwebtoken": "^9.0.2",
     "mammoth": "^1.9.0",

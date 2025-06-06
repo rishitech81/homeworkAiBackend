@@ -7,6 +7,7 @@ const xlsx = require("xlsx");
 const officeParser = require("officeparser");
 const mammoth = require("mammoth");
 const Tesseract = require("tesseract.js");
+const googleTTS = require("google-tts-api");
 const fs = require("fs");
 const moment = require("moment");
 const { OpenAI } = require("openai");
@@ -244,18 +245,8 @@ Now review this paper:
     return completion.choices[0].message.content.trim();
 };
 
-const generateTest = async (question) => {
-    const prompt = `
-You are a test creator. Based on the following topic or content, generate a test with **5 multiple-choice questions**. For each question, provide:
-
-1. The question
-2. Four options (A, B, C, D)
-3. The correct answer marked clearly
-4. A short explanation for the correct answer
-
-Here is the topic/content:
-"${question}"
-`;
+const provideAns = async (question) => {
+    let prompt = question
 
     const completion = await openai.chat.completions.create({
         model: "gpt-4o",
@@ -330,6 +321,106 @@ Hi there! I’m your AI assistant importing files and data. Based on the followi
     return completion.choices[0].message.content.trim();
 };
 
+const providePronounce = async (question) => {
+    const prompt = `Hi there! I’m your AI assistant here to help you pronounce words and phrases correctly. 
+            For the phrase: "${question}", give the phonetic spelling (IPA or simple English) and any pronunciation tips.`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 300,
+    });
+
+    // Generate audio URL
+    const audioUrl = googleTTS.getAudioUrl(question, {
+        lang: "en",
+        slow: false,
+        host: "https://translate.google.com",
+    });
+    return `${completion.choices[0].message.content.trim()}${audioUrl}`;
+};
+
+const surveyGenerate = async (content) => {
+    const prompt = `
+Hi there! I’m your AI assistant here to help you create, analyze, and interpret surveys for your research projects. Based on the following input, provide helpful suggestions or insights.
+
+Text:
+"${content}"
+
+Please:
+1. Summarize the key focus or findings.
+2. Suggest improvements (if it’s a survey).
+3. Offer interpretation or next research steps.
+`;
+
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o", // or "gpt-4"
+        messages: [
+            {
+                role: "user",
+                content: prompt
+            }
+        ],
+        max_tokens: 1000
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+const reviewGenerate = async (content) => {
+    const prompt = `
+Hi there! I’m your AI assistant here to help you review research papers effectively. Based on the following content, please:
+
+1. Summarize the paper
+2. Highlight strengths and weaknesses
+3. Suggest improvements
+
+Research Paper Content:
+"${content}"
+`;
+
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o", // or "gpt-4"
+        messages: [
+            {
+                role: "user",
+                content: prompt
+            }
+        ],
+        max_tokens: 1000
+    });
+
+    return completion.choices[0].message.content.trim();
+};
+
+const chartGenerate = async (content) => {
+    const prompt = `
+Hi there! I’m your AI assistant here to help you create and understand charts from your data.
+
+Data:
+${content}
+
+Instructions:
+1. Suggest the most suitable chart type (e.g., bar, line, pie).
+2. Describe what this chart would reveal or explain.
+3. Provide JSON configuration for a chart using Chart.js or QuickChart format.
+`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o", // or "gpt-4"
+        messages: [
+            {
+                role: "user",
+                content: prompt
+            }
+        ],
+        max_tokens: 1000
+    });
+
+    return completion.choices[0].message.content.trim();
+};
 
 const generate = async (req, res) => {
     try {
@@ -405,6 +496,127 @@ const generate = async (req, res) => {
             }
 
             answer = await generateImportMessage(content);
+        } else if (type === "explain") {
+            let prompt = `Hi there! I'm your AI assistant here to help you understand any topic. 
+                        Ask me to explain concepts, solve problems step-by-step, or summarize key points.
+                        Here is the content:"${question}"`;
+            answer = await provideAns(prompt);
+        } else if (type === "rewrite") {
+            let prompt = `Hi there! I'm your AI assistant here to help you rewrite or simplify your study notes, 
+                        explanations, or textbook passages to make learning easier and clearer.
+                        Here is the content to simplify or rewrite for better understanding:"${question}"`;
+            answer = await provideAns(prompt);
+        } else if (type === "guides") {
+            let prompt = `Hi there! I'm your AI assistant—designed to help students create, customize, 
+                    and review study guides on various topics.${question
+                    ? `Create a structured and easy-to-follow study guide on the topic: "${question}".`
+                    : `Based on the content below, create a customized study guide students can review:\n\n"${question}"`}`;
+            answer = await provideAns(prompt);
+        } else if (type === "poem") {
+            let prompt = `Hi there! I'm your AI assistant—designed to help users craft poems with style, theme, 
+                    and tone options. Please write a poem based on the following:${question}".
+                    Make it creative, engaging, and true to the theme.`;
+            answer = await provideAns(prompt);
+        } else if (type === "blog") {
+            let prompt = `Hi there! I’m your AI assistant—designed to help users draft, outline, and polish blog posts.
+                    Task: ${question} Please ${question === "outline" ? "generate a detailed outline with section headers and key bullet points."
+                    : question === "polish" ? "improve and rewrite the following blog content for clarity, tone, and structure:\n\n" + question
+                        : "write a well-structured blog post with engaging content."}`;
+            answer = await provideAns(prompt);
+        } else if (type === "script") {
+            let prompt = `Hi there! I’m your AI assistant — designed to create engaging scripts.
+                    Help me by providing a topic, format (video, play, podcast), and key points.Topic: "${question}"
+                    Based on this, draft a compelling script with scene direction or dialogue. Make it fit the chosen format.`;
+            answer = await provideAns(prompt);
+        } else if (type === "story") {
+            let prompt = `Hi there! I’m your AI assistant — designed to help users create, develop, and polish stories.
+                    Here’s a story idea: "${question}"
+                    Please write a compelling story or a detailed story draft based on the above inputs. 
+                    Include vivid details, structure, and character development.`;
+            answer = await provideAns(prompt);
+        } else if (type === "newsarticle") {
+            let prompt = `Hi there! I'm your AI assistant — designed to help you write accurate and engaging news articles.
+                    Topic: ${question}`;
+            answer = await provideAns(prompt);
+        } else if (type === "refine") {
+            let prompt = `Hi there! I’m your AI assistant here to help users enhance their writing by making it more vivid, 
+                polished, and impactful.Please revise the following text with that in mind:"${question}"`;
+            answer = await provideAns(prompt);
+        } else if (type === "debug") {
+            let prompt = `Hi there! I’m your AI assistant here to help you find and fix errors in your code.
+                 Below is a code snippet and a description of the issue. Help debug it and suggest a fix.
+                --- Code:${question}Please provide an explanation and the corrected code.`;
+            answer = await provideAns(prompt);
+        } else if (type === "optimize") {
+            let prompt = `Hi there! I’m your AI assistant here to help you improve your code. 
+                    Share your code snippet, and I’ll suggest ways to make it faster, cleaner, and more efficient.
+                    Code:${question} Please return the cleaned-up and optimized version, along with explanation of improvements.`;
+            answer = await provideAns(prompt);
+        } else if (type === "pronounce") {
+            answer = await providePronounce(question);
+        } else if (type === "keywords") {
+            let prompt = `Hi there! I’m your AI assistant here to help you pull out the most important keywords from your text. 
+                    Here is the content:"${question}"Please extract and list the top keywords or key phrases (5 to 15 terms),
+                    preferably comma-separated.`;
+            answer = await provideAns(prompt);
+        } else if (type === "survey") {
+            if (req.file) {
+                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                const attachedFileParts = attachedFileUrl.split("/");
+                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+                const file = req.file;
+                const ext = path.extname(file.originalname).toLowerCase();
+                let content = await extractContent(file.path, ext);
+
+                answer = await surveyGenerate(content);
+            } else {
+                answer = await surveyGenerate(question);
+            }
+        } else if (type === "review") {
+            if (req.file) {
+                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                const attachedFileParts = attachedFileUrl.split("/");
+                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+                const file = req.file;
+                const ext = path.extname(file.originalname).toLowerCase();
+                let content = await extractContent(file.path, ext);
+
+                answer = await reviewGenerate(content);
+            } else {
+                answer = await reviewGenerate(question);
+            }
+        } else if (type === "chart") {
+            if (req.file) {
+                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+                const attachedFileParts = attachedFileUrl.split("/");
+                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+                const file = req.file;
+                const ext = path.extname(file.originalname).toLowerCase();
+                let content = await extractContent(file.path, ext);
+
+                answer = await chartGenerate(content);
+            } else {
+                answer = await chartGenerate(question);
+            }
+        } else if (type === "map") {
+            let prompt = `Hi there! I’m your AI assistant to help you create maps from your location data or describe geographic visualizations.
+                    Here is the location data:${question} Instructions:
+                    1. Identify the most suitable map type (e.g., pin map, choropleth, heatmap, route map).
+                    2. Describe how the data would be represented geographically.
+                    3. (Optional) Suggest how this map can be created using a tool like Leaflet, Google Maps, or Mapbox.`;
+            answer = await provideAns(prompt);
+        } else if (type === "graph") {
+            let prompt = `Hi there! I’m your AI assistant here to help you create and explore graphs showing relationships or networks.
+                    Here’s the data or description:${question}
+                    Instructions:
+                    1. Identify the type of graph best suited (e.g., node-link, force-directed, hierarchical).
+                    2. Suggest how nodes and edges should be labeled or connected.
+                    3. Recommend a tool (e.g., D3.js, Cytoscape, NetworkX) to visualize it.
+                    4. Provide a summary of what this graph reveals about the relationships.`;
+            answer = await provideAns(prompt);
         } else {
             // Handle file input
             if (req.file) {
