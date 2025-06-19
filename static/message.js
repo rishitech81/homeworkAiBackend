@@ -80,6 +80,8 @@ module.exports = {
     "PROMPT_NOT_FOUND": "Prompt not found.",
     "CHAT_SAVE": "Chat save.",
     "CHAT_NOT_SAVE": "Chat not save.",
+    "SUBJECT_SAVE": "Subject save.",
+    "SUBJECT_NOT_SAVE": "Subject not save.",
     "FAILED_TO_GENERATE_ANSWER": "Failed to generate answer.",
     "CHAT_LIMIT": "Chat limit (10 per day) reached. Try again tomorrow.",
 

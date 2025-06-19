@@ -7,6 +7,7 @@ const ChatHistory = require("./chatHistory");
 const ChatData = require("./chatData");
 const Subject = require("./subject");
 const UserSubject = require("./userSubject");
+const SaveChat = require("./saveChat");
 
 // Define associations here
 ChatHistory.belongsTo(User, { "foreignKey": "userId", "as": "User" });
@@ -29,5 +30,6 @@ module.exports = {
   ChatHistory,
   ChatData,
   Subject,
-  UserSubject
+  UserSubject,
+  SaveChat
 };

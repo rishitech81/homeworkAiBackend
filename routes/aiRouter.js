@@ -7,10 +7,12 @@ const aiController = require("../controllers/aiController");
 
 module.exports = () => {
     router.post("/ask", jwtAuthentication?.jwtAuth, upload?.attachedFileData, aiController?.generate);
-    router.post("/save", jwtAuthentication?.jwtAuth, aiController?.saveChat);
-    router.post("/continue", jwtAuthentication?.jwtAuth, upload?.attachedFileData, aiController?.continueChat);
+    router.post("/save/chat", jwtAuthentication?.jwtAuth, aiController?.saveChat);
+    router.post("/save/subject", jwtAuthentication?.jwtAuth, aiController?.saveSubject);
+    // router.post("/continue", jwtAuthentication?.jwtAuth, upload?.attachedFileData, aiController?.continueChat);
     router.get("/get-prompt", jwtAuthentication?.jwtAuth, aiController?.countChat);
     router.get("/get", jwtAuthentication?.jwtAuth, aiController?.getChat);
+    router.get("/get-all", jwtAuthentication?.jwtAuth, aiController?.getAllChats);
     router.post("/generate-image", jwtAuthentication?.jwtAuth, aiController?.generateImage);
     return router;
 }

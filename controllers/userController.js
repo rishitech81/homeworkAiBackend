@@ -1823,8 +1823,14 @@ const downloadUserDetails = async (req, res) => {
                 ];
             }
 
-            if (filter === "true" || filter === "false") {
-                whereUser.useSubscription = filter === "true";
+            if (filter === "true") {
+                whereUser.useSubscription = 1;
+            }
+            else if (filter === "false") {
+                whereUser.useSubscription = 0;
+            }
+            else if (filter === "all") {
+                whereUser
             }
 
             const users = await User.findAll({
@@ -1833,23 +1839,16 @@ const downloadUserDetails = async (req, res) => {
                 "include": [
                     {
                         "model": UserSubscription,
+                        "as": "UserSubscription",
+                        "required": false, // IMPORTANT for all/true/false
                         "where": {
                             "status": staticFrequency?.ACTIVE
                         },
-                        "as": "userSubscription",
                         "attributes": ["id", "subscriptionId", "activeDate", "expireDate", "durationInDays", "status"]
                     }
                 ],
                 "order": [["createdAt", "DESC"]]
             });
-            // console.log(users)
-            if (!users || users.length === 0) {
-                return res.status(staticStatusCode?.ok)
-                    .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.USER_NOT_FOUND
-                    });
-            }
 
             // Create Excel workbook
             const workbook = new excelJS.Workbook();
@@ -1872,7 +1871,8 @@ const downloadUserDetails = async (req, res) => {
 
             let counter = 1;
             users.forEach(user => {
-                const subscription = user.userSubscription?.[0];
+                const subscription = user.UserSubscription?.[0];
+
                 const activeDate = subscription?.activeDate
                     ? moment(subscription.activeDate).format("YYYY-MM-DD HH:mm:ss")
                     : "N/A";
@@ -1992,10 +1992,19 @@ const getDetails = async (req, res) => {
                         });
                 }
             } else if (filter === "prompts") {
-                const userPrompts = await ChatData.findAndCountAll({
+                const userPrompts = await ChatHistory.findAndCountAll({
                     "where": { "userId": userId },
                     "offset": parseInt(offset),
                     "limit": parseInt(limit),
+                    "include": [
+                        {
+                            "model": ChatData,
+                            "as": "ChatData",
+                            "attributes": ["id", "userId", "chatId", "question", "answer", "file", "createdAt"],
+                            "separate": true,
+                            "order": [["createdAt", "DESC"]] // Optional: sort by newest
+                        }
+                    ],
                     "order": [["createdAt", "DESC"]],
                     "distinct": true
                 });
