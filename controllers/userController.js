@@ -70,6 +70,30 @@ const isExistName = async (req, res) => {
     }
 };
 
+const isExistUserName = async (userName) => {
+    try {
+        const existUserName = await User.findOne({ "where": { "name": userName } });
+        if (existUserName && Object?.keys(existUserName)?.length > staticStatus?.ZERO) {
+            return res.status(staticStatusCode?.ok)
+                .json({
+                    "status": staticStatus?.TRUE,
+                    "message": staticMessage?.NAME_EXIST
+                });
+        } else {
+            return res.status(staticStatusCode?.ok)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.NAME_NOT_EXIST
+                });
+        }
+    } catch (error) {
+        return {
+            "status": staticStatus.FALSE,
+            "message": `${error}`
+        };
+    }
+};
+
 //For admin & user
 const registration = async (req, res) => {
     try {
@@ -77,7 +101,7 @@ const registration = async (req, res) => {
         const userType = staticUser?.USER;
         const data = {
             "id": id,
-            "name": req?.body?.userName,
+            "name": req?.body?.userName.toLowerCase(),
             "email": req?.body?.email,
             "password": req?.body?.password,
             "contactNumber": req?.body?.contactNumber,
@@ -104,7 +128,7 @@ const registration = async (req, res) => {
                         "message": validationPassword.message
                     });
             } else {
-                const existEmail = await isExistEmail(data.email);
+                const existEmail = await isExistUserName(data?.userName);
                 if (existEmail?.status !== staticStatus?.FALSE) {
                     return res.status(staticStatusCode?.ok)
                         .json({
@@ -113,52 +137,61 @@ const registration = async (req, res) => {
                             "message": staticMessage?.EMAIL_EXIST
                         });
                 } else {
-                    const salt = 10;
-                    const hashPassword = await bcrypt.hash(data?.password, salt);
-                    if (hashPassword) {
-                        delete data["password"];
-                        Object.assign(data, { "password": hashPassword });
-                        if (data?.userType === staticUser?.ADMIN) {
-                            const userCreate = await User.create(data);
-                            if (userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
-                                return res.status(staticStatusCode?.ok)
-                                    .json({
-                                        "status": staticStatus.TRUE,
-                                        "isSignUp": staticStatus?.TRUE,
-                                        "message": staticMessage.REGISTRATION_SUCCESS
-                                    });
-                            } else {
-                                return res.status(staticStatusCode?.ok)
-                                    .json({
-                                        "status": staticStatus.FALSE,
-                                        "isSignUp": staticStatus?.TRUE,
-                                        "message": staticMessage.REGISTRATION_NOT_SUCCESS
-                                    });
-                            }
-                        } else {
-                            const otp = await generateFourDigitOTP();
-                            const expiresAt = moment().add(2, "minutes").toDate(); // 2 minutes from now
-                            const [otpRecord, created] = await Otp.findOrCreate({
-                                "where": { "email": data?.email },
-                                "defaults": {
-                                    "id": crypto.randomBytes(6).toString("hex"),
-                                    "userId": data?.id,
-                                    "email": data?.email,
-                                    "otp": otp,
-                                    "expiresAt": expiresAt,
-                                    "createdAt": moment().format("YYYY-MM-DD HH:mm:ss"),
-                                },
+                    const existEmail = await isExistEmail(data?.email);
+                    if (existEmail?.status !== staticStatus?.FALSE) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isSignUp": staticStatus?.TRUE,
+                                "message": staticMessage?.EMAIL_EXIST
                             });
-                            if (!created) {
-                                await otpRecord.update({
-                                    "otp": otp,
-                                    "expiresAt": expiresAt,
-                                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                    } else {
+                        const salt = 10;
+                        const hashPassword = await bcrypt.hash(data?.password, salt);
+                        if (hashPassword) {
+                            delete data["password"];
+                            Object.assign(data, { "password": hashPassword });
+                            if (data?.userType === staticUser?.ADMIN) {
+                                const userCreate = await User.create(data);
+                                if (userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
+                                    return res.status(staticStatusCode?.ok)
+                                        .json({
+                                            "status": staticStatus.TRUE,
+                                            "isSignUp": staticStatus?.TRUE,
+                                            "message": staticMessage.REGISTRATION_SUCCESS
+                                        });
+                                } else {
+                                    return res.status(staticStatusCode?.ok)
+                                        .json({
+                                            "status": staticStatus.FALSE,
+                                            "isSignUp": staticStatus?.TRUE,
+                                            "message": staticMessage.REGISTRATION_NOT_SUCCESS
+                                        });
+                                }
+                            } else {
+                                const otp = await generateFourDigitOTP();
+                                const expiresAt = moment().add(2, "minutes").toDate(); // 2 minutes from now
+                                const [otpRecord, created] = await Otp.findOrCreate({
+                                    "where": { "email": data?.email },
+                                    "defaults": {
+                                        "id": crypto.randomBytes(6).toString("hex"),
+                                        "userId": data?.id,
+                                        "email": data?.email,
+                                        "otp": otp,
+                                        "expiresAt": expiresAt,
+                                        "createdAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                                    },
                                 });
-                            }
+                                if (!created) {
+                                    await otpRecord.update({
+                                        "otp": otp,
+                                        "expiresAt": expiresAt,
+                                        "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss"),
+                                    });
+                                }
 
-                            const subject = "Dear sir/ma'am your otp";
-                            const message = `Hi ${data?.name},
+                                const subject = "Dear sir/ma'am your otp";
+                                const message = `Hi ${data?.name},
                             <br>
                             Your One-Time Password (OTP) for accessing the AI Admin Panel is:
                             <br>
@@ -170,31 +203,32 @@ const registration = async (req, res) => {
                             <br>
                             Thank you,
                             AI Admin Team.`;
-                            const emailSend = await sendEmail(subject, message, data?.email);
-                            const userCreate = await User.create(data);
-                            if (emailSend?.status === staticStatus?.TRUE && userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
-                                return res.status(staticStatusCode?.ok)
-                                    .json({
-                                        "status": staticStatus?.TRUE,
-                                        "isSignUp": staticStatus?.TRUE,
-                                        "message": staticMessage?.OTP_SEND
-                                    });
-                            } else {
-                                return res.status(staticStatusCode?.badRequest)
-                                    .json({
-                                        "status": staticStatus?.FALSE,
-                                        "isSignUp": staticStatus?.TRUE,
-                                        "message": staticMessage?.OTP_NOT_SEND
-                                    });
+                                const emailSend = await sendEmail(subject, message, data?.email);
+                                const userCreate = await User.create(data);
+                                if (emailSend?.status === staticStatus?.TRUE && userCreate && Object?.keys(userCreate)?.length > staticStatus?.ZERO) {
+                                    return res.status(staticStatusCode?.ok)
+                                        .json({
+                                            "status": staticStatus?.TRUE,
+                                            "isSignUp": staticStatus?.TRUE,
+                                            "message": staticMessage?.OTP_SEND
+                                        });
+                                } else {
+                                    return res.status(staticStatusCode?.badRequest)
+                                        .json({
+                                            "status": staticStatus?.FALSE,
+                                            "isSignUp": staticStatus?.TRUE,
+                                            "message": staticMessage?.OTP_NOT_SEND
+                                        });
+                                }
                             }
+                        } else {
+                            return res.status(staticStatusCode?.InternalServerError)
+                                .json({
+                                    "status": staticStatus.FALSE,
+                                    "isSignUp": staticStatus?.TRUE,
+                                    "message": staticMessage.SOMETHING_WENT_WRONG
+                                });
                         }
-                    } else {
-                        return res.status(staticStatusCode?.InternalServerError)
-                            .json({
-                                "status": staticStatus.FALSE,
-                                "isSignUp": staticStatus?.TRUE,
-                                "message": staticMessage.SOMETHING_WENT_WRONG
-                            });
                     }
                 }
             }
@@ -376,12 +410,19 @@ const userLogin = async (req, res) => {
             }
 
             const email = req?.body?.email || verifyResult?.payload?.email;
+            let userName = "";
+            if (email && typeof email === "string" && email.includes("@")) {
+                userName = email.split("@")[0];
+            } else {
+                // Optional: handle error or log issue
+                console.error("Invalid or missing email");
+            }
             const findEmailData = await isExistEmail(email);
             if (findEmailData?.status === staticStatus?.FALSE) {
                 const id = crypto.randomBytes(6).toString("hex");
                 const data = {
                     "id": id,
-                    "name": req?.body?.userName || verifyResult?.payload?.name,
+                    "name": userName,
                     "email": email,
                     "contactNumber": req?.body?.contactNumber,
                     "profilePic": verifyResult?.payload?.picture,

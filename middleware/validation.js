@@ -26,7 +26,7 @@ const validateUser = async (data) => {
 
             "contactNumber": Joi.string()
                 .trim()
-                .pattern(/^[6-9][0-9]{9}$/)
+                .pattern(/^\+91\s[6-9][0-9]{9}$/)
                 .label("Mobile Number"),
 
             "address": Joi.string()
