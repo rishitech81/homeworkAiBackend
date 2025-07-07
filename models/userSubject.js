@@ -23,10 +23,10 @@ const UserSubject = sequelize.define("UserSubject", {
         "type": DataTypes.STRING,
         "allowNull": true,
     },
-    "title": {
-        "type": DataTypes.STRING,
-        "allowNull": true,
-    },
+    // "title": {
+    //     "type": DataTypes.STRING,
+    //     "allowNull": true,
+    // },
     "createdAt": {
         "type": DataTypes.DATE,
         "allowNull": true,

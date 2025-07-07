@@ -754,69 +754,69 @@ const saveChat = async (req, res) => {
     }
 };
 
-const saveSubject = async (req, res) => {
-    try {
-        if (req?.user && req?.user?.userType === staticUser?.USER) {
-            const subject = req?.body?.subject?.toLowerCase();
-            if (!subject) {
-                return res.status(staticStatusCode?.badRequest).json({
-                    status: staticStatus?.FALSE,
-                    message: "Subject is required"
-                });
-            }
+// const saveSubject = async (req, res) => {
+//     try {
+//         if (req?.user && req?.user?.userType === staticUser?.USER) {
+//             const subject = req?.body?.subject?.toLowerCase();
+//             if (!subject) {
+//                 return res.status(staticStatusCode?.badRequest).json({
+//                     status: staticStatus?.FALSE,
+//                     message: "Subject is required"
+//                 });
+//             }
 
-            const findSubject = await UserSubject.findOne({
-                where: { userId: req?.user?.id, subject }
-            });
+//             const findSubject = await UserSubject.findOne({
+//                 where: { userId: req?.user?.id, subject }
+//             });
 
-            if (findSubject) {
-                const updatedSubject = await UserSubject.update({
-                    subject,
-                    subjectImage: req.body.subjectImage,
-                    chapterName: req.body.chapterName,
-                    title: req.body.title,
-                    updatedAt: moment().format("YYYY-MM-DD HH:mm:ss")
-                }, {
-                    where: { id: findSubject?.id }
-                });
+//             if (findSubject) {
+//                 const updatedSubject = await UserSubject.update({
+//                     subject,
+//                     subjectImage: req.body.subjectImage,
+//                     chapterName: req.body.chapterName,
+//                     title: req.body.title,
+//                     updatedAt: moment().format("YYYY-MM-DD HH:mm:ss")
+//                 }, {
+//                     where: { id: findSubject?.id }
+//                 });
 
-                return res.status(staticStatusCode.ok).json({
-                    status: staticStatus?.TRUE,
-                    message: updatedSubject[0] > 0
-                        ? staticMessage?.SUBJECT_SAVE
-                        : staticMessage?.SUBJECT_NOT_SAVE
-                });
-            } else {
-                const newSubject = await UserSubject.create({
-                    id: crypto.randomBytes(6).toString("hex"),
-                    userId: req.user.id,
-                    subject,
-                    subjectImage: req.body.subjectImage,
-                    chapterName: req.body.chapterName,
-                    title: req.body.title,
-                    createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
-                });
+//                 return res.status(staticStatusCode.ok).json({
+//                     status: staticStatus?.TRUE,
+//                     message: updatedSubject[0] > 0
+//                         ? staticMessage?.SUBJECT_SAVE
+//                         : staticMessage?.SUBJECT_NOT_SAVE
+//                 });
+//             } else {
+//                 const newSubject = await UserSubject.create({
+//                     id: crypto.randomBytes(6).toString("hex"),
+//                     userId: req.user.id,
+//                     subject,
+//                     subjectImage: req.body.subjectImage,
+//                     chapterName: req.body.chapterName,
+//                     title: req.body.title,
+//                     createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
+//                 });
 
-                return res.status(staticStatusCode.ok).json({
-                    status: staticStatus?.TRUE,
-                    message: newSubject
-                        ? staticMessage?.SUBJECT_SAVE
-                        : staticMessage?.SUBJECT_NOT_SAVE
-                });
-            }
-        } else {
-            return res.status(staticStatusCode.unauthorized).json({
-                status: staticStatus?.FALSE,
-                message: staticMessage?.UNAUTHORIZED
-            });
-        }
-    } catch (error) {
-        return res.status(staticStatusCode.InternalServerError).json({
-            status: staticStatus?.FALSE,
-            message: `${error}`
-        });
-    }
-};
+//                 return res.status(staticStatusCode.ok).json({
+//                     status: staticStatus?.TRUE,
+//                     message: newSubject
+//                         ? staticMessage?.SUBJECT_SAVE
+//                         : staticMessage?.SUBJECT_NOT_SAVE
+//                 });
+//             }
+//         } else {
+//             return res.status(staticStatusCode.unauthorized).json({
+//                 status: staticStatus?.FALSE,
+//                 message: staticMessage?.UNAUTHORIZED
+//             });
+//         }
+//     } catch (error) {
+//         return res.status(staticStatusCode.InternalServerError).json({
+//             status: staticStatus?.FALSE,
+//             message: `${error}`
+//         });
+//     }
+// };
 
 const continueChat = async (req, res, chatId, userId, question, answer, attachedFileModifiedPath) => {
     try {
@@ -1235,7 +1235,7 @@ const getAllChats = async (req, res) => {
 module.exports = {
     generate,
     saveChat,
-    saveSubject,
+    // saveSubject,
     // continueChat,
     countChat,
     getChat,

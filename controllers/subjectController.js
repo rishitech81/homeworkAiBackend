@@ -1,4 +1,4 @@
-const { Op } = require("sequelize");
+const { Op, Sequelize } = require("sequelize");
 const moment = require("moment");
 const crypto = require("crypto");
 
@@ -9,6 +9,7 @@ const staticUser = require("../static/user");
 
 const { Subject, UserSubject } = require("../models/indexModel");
 
+//Access by admin
 const create = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
@@ -56,7 +57,7 @@ const create = async (req, res) => {
             });
     }
 };
-
+//Access by admin and user
 const getAll = async (req, res) => {
     try {
         if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
@@ -103,6 +104,229 @@ const getAll = async (req, res) => {
         return res.status(staticStatusCode?.InternalServerError).json({
             "status": staticStatus?.FALSE,
             "message": `${error}`
+        });
+    }
+};
+
+const addSubject = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.USER) {
+            const subjectId = crypto.randomBytes(6).toString("hex");
+            const subjectData = {
+                "id": subjectId,
+                "userId": req?.user?.id,
+                "subject": req?.body?.subject?.toLowerCase(),
+                "chapterName": req?.body?.chapterName?.toLowerCase(),
+                "subjectImage": req.body.subjectImage,
+                "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+            };
+            const existSubject = await UserSubject.findOne({ "where": { "subject": subjectData?.subject, "userId": req?.user?.id } });
+            if (existSubject) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "message": staticMessage?.SUBJECT_EXIST
+                    });
+            } else {
+                const existChapter = await UserSubject.findOne({ "where": { "subject": subjectData?.subject, "userId": req?.user?.id, "chapterName": subjectData?.chapterName } });
+                if (existChapter) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "message": staticMessage?.CHAPTER_EXIST
+                        });
+                } else {
+                    const addSubject = await UserSubject.create(subjectData);
+                    if (addSubject && Object?.keys(addSubject)?.length > staticStatus?.ZERO) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.TRUE,
+                                "message": staticMessage?.SUBJECT_ADD
+                            });
+                    } else {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "message": staticMessage?.SUBJECT_NOT_ADD
+                            });
+                    }
+                }
+            }
+        } else {
+            return res.status(staticStatusCode?.unauthorized)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.UNAUTHORIZED
+                });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "message": `${error}`
+            });
+    }
+};
+
+const addChapter = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.USER) {
+            const chapterData = {
+                "subject": req?.body?.subject?.toLowerCase(),
+                "chapterName": req?.body?.chapterName?.toLowerCase()
+            };
+            const existSubject = await UserSubject.findOne({ "where": { "subject": chapterData?.subject, "userId": req?.user?.id } });
+            if (!existSubject) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "message": staticMessage?.SUBJECT_NOT_EXIST
+                    });
+            } else {
+                const existChapter = await UserSubject.findOne({ "where": { "subject": chapterData?.subject, "userId": req?.user?.id, "chapterName": chapterData?.chapterName } });
+                if (existChapter) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "message": staticMessage?.CHAPTER_EXIST
+                        });
+                } else {
+                    const subjectId = crypto.randomBytes(6).toString("hex");
+                    const subjectData = {
+                        "id": subjectId,
+                        "userId": req?.user?.id,
+                        "subject": existSubject?.subject,
+                        "chapterName": req?.body?.chapterName?.toLowerCase(),
+                        "subjectImage": existSubject?.subjectImage,
+                        "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                    };
+                    const addSubject = await UserSubject.create(subjectData);
+                    if (addSubject && Object?.keys(addSubject)?.length > staticStatus?.ZERO) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.TRUE,
+                                "message": staticMessage?.SUBJECT_ADD
+                            });
+                    } else {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "message": staticMessage?.SUBJECT_NOT_ADD
+                            });
+                    }
+                }
+            }
+        } else {
+            return res.status(staticStatusCode?.unauthorized)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.UNAUTHORIZED
+                });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "message": `${error}`
+            });
+    }
+};
+
+const getAllSubjects = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.USER) {
+            const { page, limit } = req.query;
+
+            // Always filter by userId and distinct subject
+            const baseQuery = {
+                attributes: [[Sequelize.fn("DISTINCT", Sequelize.col("subject")), "subject"]],
+                where: {
+                    userId: req.user.id,
+                    subject: { [Op.ne]: null }
+                },
+                order: [["subject", "DESC"]],
+                raw: true
+            };
+
+            // If pagination values are provided
+            if (page && limit) {
+                baseQuery.offset = (parseInt(page) - 1) * parseInt(limit);
+                baseQuery.limit = parseInt(limit);
+            }
+
+            const subjects = await UserSubject.findAll(baseQuery);
+
+            return res.status(staticStatusCode?.ok).json({
+                status: staticStatus?.TRUE,
+                message: staticMessage?.SUBJECTS_FOUND,
+                page: page ? parseInt(page) : null,
+                totalRows: subjects.length,
+                rows: subjects,
+            });
+        } else {
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED,
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`,
+        });
+    }
+};
+
+const getAllChaptersBySubject = async (req, res) => {
+    try {
+        if (!req?.user && req?.user?.userType !== staticUser?.USER) {
+            return res.status(staticStatusCode.unauthorized).json({
+                status: staticStatus.FALSE,
+                message: staticMessage.UNAUTHORIZED,
+            });
+        }
+
+        const { subject, page, limit } = req.query;
+        if (!subject) {
+            return res.status(staticStatusCode.badRequest).json({
+                status: staticStatus.FALSE,
+                message: "Query param 'subject' is required.",
+            });
+        }
+
+        const baseQuery = {
+            attributes: [
+                "id",
+                "subject",
+                "chapterName"
+            ],
+            where: {
+                userId: req.user.id,
+                subject: subject.toLowerCase(),
+                chapterName: { [Op.ne]: null },   // exclude the subject rows
+            },
+            order: [["createdAt", "DESC"]],
+            raw: true,
+        };
+
+        if (page && limit) {
+            baseQuery.offset = (parseInt(page) - 1) * parseInt(limit);
+            baseQuery.limit = parseInt(limit);
+        }
+
+        const chapters = await UserSubject.findAll(baseQuery);
+
+        return res.status(staticStatusCode.ok).json({
+            status: staticStatus.TRUE,
+            message: staticMessage.CHAPTERS_FOUND || "Chapters found.",
+            page: page ? parseInt(page) : null,
+            totalRows: chapters.length,
+            rows: chapters,
+        });
+    } catch (error) {
+        return res.status(staticStatusCode.InternalServerError).json({
+            status: staticStatus.FALSE,
+            message: `${error}`,
         });
     }
 };
@@ -204,7 +428,11 @@ const update = async (req, res) => {
 
 module.exports = {
     create,
+    addSubject,
+    addChapter,
     getAll,
+    getAllSubjects,
+    getAllChaptersBySubject,
     update,
     // drop
 };

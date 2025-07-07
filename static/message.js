@@ -82,6 +82,10 @@ module.exports = {
     "CHAT_NOT_SAVE": "Chat not save.",
     "SUBJECT_SAVE": "Subject save.",
     "SUBJECT_NOT_SAVE": "Subject not save.",
+    "CHAPTER_EXIST": "This chapter already exist.",
+    "CHAPTER_NOT_EXIST": "Chapter not exist.",
+    "CHAPTER_SAVE": "Chapter save.",
+    "CHAPTER_NOT_SAVE": "Chapter not save.",
     "FAILED_TO_GENERATE_ANSWER": "Failed to generate answer.",
     "CHAT_LIMIT": "Chat limit (10 per day) reached. Try again tomorrow.",
 

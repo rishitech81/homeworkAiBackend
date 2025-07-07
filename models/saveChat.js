@@ -35,6 +35,10 @@ const SaveChat = sequelize.define("SaveChat", {
         "type": DataTypes.JSON,
         "allowNull": true,
     },
+    "notes": {
+        "type": DataTypes.STRING,
+        "allowNull": true,
+    },
     "createdAt": {
         "type": DataTypes.DATE,
         "allowNull": true
