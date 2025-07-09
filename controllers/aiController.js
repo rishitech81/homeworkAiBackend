@@ -702,7 +702,7 @@ const saveChat = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.USER) {
             const chatId = req?.body?.chatId;
-            const subjectId = req?.body?.subjectId;
+            const subjectId = req?.body?.chapterId;
             const chat = await ChatHistory.findOne({ "where": { "id": chatId } });
             if (!chat) {
                 return res.status(staticStatusCode?.ok)
@@ -719,9 +719,10 @@ const saveChat = async (req, res) => {
                 const saveChatData = await SaveChat.create({
                     "id": crypto.randomBytes(6).toString("hex"),
                     "userId": req?.user?.id,
-                    "chatId": req?.body?.chatId,
+                    "chatId": chatId,
                     "subjectId": subjectId,
                     "chatData": req?.body?.chatData,
+                    "notes": req?.body?.title,
                     "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
                 });
                 if (saveChatData && updateChatHistory[0] > 0) {
@@ -753,70 +754,6 @@ const saveChat = async (req, res) => {
             });
     }
 };
-
-// const saveSubject = async (req, res) => {
-//     try {
-//         if (req?.user && req?.user?.userType === staticUser?.USER) {
-//             const subject = req?.body?.subject?.toLowerCase();
-//             if (!subject) {
-//                 return res.status(staticStatusCode?.badRequest).json({
-//                     status: staticStatus?.FALSE,
-//                     message: "Subject is required"
-//                 });
-//             }
-
-//             const findSubject = await UserSubject.findOne({
-//                 where: { userId: req?.user?.id, subject }
-//             });
-
-//             if (findSubject) {
-//                 const updatedSubject = await UserSubject.update({
-//                     subject,
-//                     subjectImage: req.body.subjectImage,
-//                     chapterName: req.body.chapterName,
-//                     title: req.body.title,
-//                     updatedAt: moment().format("YYYY-MM-DD HH:mm:ss")
-//                 }, {
-//                     where: { id: findSubject?.id }
-//                 });
-
-//                 return res.status(staticStatusCode.ok).json({
-//                     status: staticStatus?.TRUE,
-//                     message: updatedSubject[0] > 0
-//                         ? staticMessage?.SUBJECT_SAVE
-//                         : staticMessage?.SUBJECT_NOT_SAVE
-//                 });
-//             } else {
-//                 const newSubject = await UserSubject.create({
-//                     id: crypto.randomBytes(6).toString("hex"),
-//                     userId: req.user.id,
-//                     subject,
-//                     subjectImage: req.body.subjectImage,
-//                     chapterName: req.body.chapterName,
-//                     title: req.body.title,
-//                     createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
-//                 });
-
-//                 return res.status(staticStatusCode.ok).json({
-//                     status: staticStatus?.TRUE,
-//                     message: newSubject
-//                         ? staticMessage?.SUBJECT_SAVE
-//                         : staticMessage?.SUBJECT_NOT_SAVE
-//                 });
-//             }
-//         } else {
-//             return res.status(staticStatusCode.unauthorized).json({
-//                 status: staticStatus?.FALSE,
-//                 message: staticMessage?.UNAUTHORIZED
-//             });
-//         }
-//     } catch (error) {
-//         return res.status(staticStatusCode.InternalServerError).json({
-//             status: staticStatus?.FALSE,
-//             message: `${error}`
-//         });
-//     }
-// };
 
 const continueChat = async (req, res, chatId, userId, question, answer, attachedFileModifiedPath) => {
     try {
@@ -1174,7 +1111,7 @@ const getAllChats = async (req, res) => {
             }
 
             const { count: totalRows, rows: chatHistories } = await ChatHistory.findAndCountAll({
-                where: {userId},
+                where: { userId },
                 limit,
                 offset,
                 order: [["createdAt", "DESC"]],
@@ -1231,14 +1168,128 @@ const getAllChats = async (req, res) => {
     }
 };
 
+const getAllSavedChats = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.USER) {
+            const { page, limit } = req.query;
+
+            const pagination = {};
+            if (page && limit) {
+                pagination.offset = (parseInt(page) - 1) * parseInt(limit);
+                pagination.limit = parseInt(limit);
+            }
+
+            const savedChats = await SaveChat.findAll({
+                where: { userId: req?.user?.id },
+                order: [['createdAt', 'DESC']],
+                include: [
+                    {
+                        model: UserSubject,
+                        as: 'subjectData',
+                        attributes: ['subject', 'chapterName'],
+                        required: false
+                    }
+                ],
+                ...pagination,
+                raw: true,
+                nest: true
+            });
+
+            return res.status(staticStatusCode.ok).json({
+                status: staticStatus?.TRUE,
+                message: staticMessage?.CHAT_FOUND,
+                page: page ? parseInt(page) : null,
+                totalRows: savedChats?.length,
+                rows: savedChats
+            });
+        } else {
+            return res.status(staticStatusCode.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`
+        });
+    }
+};
+
+const getAllSavedSubjectChats = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.USER) {
+            const { page, limit, subject } = req?.query;
+
+            const pagination = {};
+            if (page && limit) {
+                pagination.offset = (parseInt(page) - 1) * parseInt(limit);
+                pagination.limit = parseInt(limit);
+            }
+
+            // Include subject filter only if provided
+            const whereCondition = { userId: req?.user?.id };
+            const subjectInclude = {
+                model: UserSubject,
+                as: 'subjectData',
+                attributes: ['subject', 'chapterName'],
+                required: false
+            };
+
+            if (subject) {
+                subjectInclude.where = { subject };
+            }
+
+            const savedChats = await SaveChat.findAll({
+                where: whereCondition,
+                order: [['createdAt', 'DESC']],
+                include: [subjectInclude],
+                ...pagination,
+                raw: true,
+                nest: true
+            });
+
+            // Filter out results where subject didn't match (if subject provided)
+            const filteredChats = subject
+                ? savedChats.filter(chat => chat.subjectData?.subject === subject)
+                : savedChats;
+
+            // Count unique chapterNames
+            const uniqueChapters = new Set(
+                filteredChats
+                    .map(chat => chat.subjectData?.chapterName)
+                    .filter(Boolean)
+            );
+
+            return res.status(staticStatusCode.ok).json({
+                status: staticStatus.TRUE,
+                message: staticMessage.CHAT_FOUND,
+                page: page ? parseInt(page) : null,
+                totalRows: filteredChats.length,
+                chapterCount: uniqueChapters.size,
+                rows: filteredChats
+            });
+        } else {
+            return res.status(staticStatusCode.unauthorized).json({
+                status: staticStatus.FALSE,
+                message: staticMessage.UNAUTHORIZED
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode.InternalServerError).json({
+            status: staticStatus.FALSE,
+            message: `${error}`
+        });
+    }
+};
 
 module.exports = {
     generate,
     saveChat,
-    // saveSubject,
-    // continueChat,
+    getAllSavedChats,
     countChat,
     getChat,
     getAllChats,
-    generateImage
+    generateImage,
+    getAllSavedSubjectChats
 };

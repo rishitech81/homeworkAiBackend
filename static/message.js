@@ -80,6 +80,8 @@ module.exports = {
     "PROMPT_NOT_FOUND": "Prompt not found.",
     "CHAT_SAVE": "Chat save.",
     "CHAT_NOT_SAVE": "Chat not save.",
+    "CHAT_FOUND": "Chats are found",
+    "CHAT_NOT_FOUND": "Chats are not found",
     "SUBJECT_SAVE": "Subject save.",
     "SUBJECT_NOT_SAVE": "Subject not save.",
     "CHAPTER_EXIST": "This chapter already exist.",

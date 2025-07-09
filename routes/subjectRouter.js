@@ -15,5 +15,7 @@ module.exports = () => {
     // router.delete("/get-prompt", jwtAuthentication?.jwtAuth, subjectController?.drop);
     router.get("/get-all-subjects", jwtAuthentication?.jwtAuth, subjectController?.getAllSubjects);
     router.get("/get-all-chapters", jwtAuthentication?.jwtAuth, subjectController?.getAllChaptersBySubject);
+    
+    router.get("/get-all-subjects-list", jwtAuthentication?.jwtAuth, subjectController?.getAllSubjectList);
     return router;
 }

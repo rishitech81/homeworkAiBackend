@@ -19,21 +19,9 @@ const SaveChat = sequelize.define("SaveChat", {
         "type": DataTypes.STRING,
         "allowNull": true,
     },
-    // "question": {
-    //     "type": DataTypes.TEXT("long"),
-    //     "allowNull": true,
-    // },
-    // "answer": {
-    //     "type": DataTypes.TEXT("long"),
-    //     "allowNull": true,
-    // },
-    // "file": {
-    //     "type": DataTypes.STRING,
-    //     "allowNull": true,
-    // },
     "chatData": {
         "type": DataTypes.JSON,
-        "allowNull": true,
+        "allowNull": true
     },
     "notes": {
         "type": DataTypes.STRING,

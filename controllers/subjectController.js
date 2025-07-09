@@ -331,6 +331,56 @@ const getAllChaptersBySubject = async (req, res) => {
     }
 };
 
+const getAllSubjectList = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.USER) {
+            const { page, limit } = req.query;
+
+            // Always filter by userId and distinct subject
+            const baseQuery = {
+                attributes: [
+                    [Sequelize.fn("DISTINCT", Sequelize.col("subject")), "subject"],
+                    [Sequelize.col("subjectImage"), "subjectImage"],
+                    [Sequelize.fn("COUNT", Sequelize.col("chapterName")), "chapterCount"]
+                ],
+                where: {
+                    userId: req.user.id,
+                    subject: { [Op.ne]: null }
+                },
+                group: ["subject", "subjectImage"],
+                order: [["subject", "DESC"]],
+                raw: true
+            };
+
+            // If pagination values are provided
+            if (page && limit) {
+                baseQuery.offset = (parseInt(page) - 1) * parseInt(limit);
+                baseQuery.limit = parseInt(limit);
+            }
+
+            const subjects = await UserSubject.findAll(baseQuery);
+
+            return res.status(staticStatusCode?.ok).json({
+                status: staticStatus?.TRUE,
+                message: staticMessage?.SUBJECTS_FOUND,
+                page: page ? parseInt(page) : null,
+                totalRows: subjects.length,
+                rows: subjects,
+            });
+        } else {
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED,
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`,
+        });
+    }
+};
+
 const update = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
@@ -426,12 +476,16 @@ const update = async (req, res) => {
 //     }
 // };
 
+
+
 module.exports = {
     create,
     addSubject,
     addChapter,
     getAll,
     getAllSubjects,
+    getAllSubjectList,
+
     getAllChaptersBySubject,
     update,
     // drop

@@ -18,7 +18,7 @@ User.hasMany(UserSubscription, { "foreignKey": "userId", "as": "UserSubscription
 User.hasMany(ChatData, { "foreignKey": "userId", "as": "ChatData" });
 User.hasMany(UserSubject, { "foreignKey": "userId", "as": "UserSubject" });
 
-
+SaveChat.belongsTo(UserSubject, { "foreignKey": "subjectId", "as": "subjectData" });
 
 // Export all models
 module.exports = {

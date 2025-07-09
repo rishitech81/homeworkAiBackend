@@ -14,5 +14,10 @@ module.exports = () => {
     router.get("/get", jwtAuthentication?.jwtAuth, aiController?.getChat);
     router.get("/get-all", jwtAuthentication?.jwtAuth, aiController?.getAllChats);
     router.post("/generate-image", jwtAuthentication?.jwtAuth, aiController?.generateImage);
+
+    
+    router.get("/get-all-save-chat", jwtAuthentication?.jwtAuth, aiController?.getAllSavedChats);
+    router.get("/get-all-subject-save-chat", jwtAuthentication?.jwtAuth, aiController?.getAllSavedSubjectChats);
+    
     return router;
 }
