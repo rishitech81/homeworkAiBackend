@@ -98,15 +98,27 @@ module.exports = {
     "SUBJECT_NOT_ADD": "Subject not add.",
     "SUBJECT_UPDATE": "Subject update.",
     "SUBJECT_NOT_UPDATE": "Subject not update.",
-    "SUBJECTS_FOUND": "Subject are found.",
-    "SUBJECTS_NOT_FOUND": "Subject are not found.",
+    "SUBJECTS_FOUND": "Subjects are found.",
+    "SUBJECTS_NOT_FOUND": "Subjects are not found.",
     "SUBJECT_FOUND": "Subject found.",
     "SUBJECT_NOT_FOUND": "Subject not found.",
+    "CHAPTERS_FOUND": "Chapters are found.",
+    "CHAPTERS_NOT_FOUND": "Chapters are not found.",
     "SUBJECT_DELETE": "Subject delete successfully.",
     "SUBJECT_NOT_DELETE": "Subject not delete.",
 
     "USER_NOT_PURCHASE_SUBSCRIPTION": "User not purchase any subscription.",
     "USER_PURCHASE_SUBSCRIPTION": "User purchase subscription.",
 
-    "PROVIDE_IMAGES": "Provide any images"
+    "PROVIDE_IMAGES": "Provide any images",
+
+    "NOTES_ARE_FOUND": "Notes are found.",
+    "NOTES_ARE_NOT_FOUND": "Notes are not found.",
+    "NOTE_FOUND": "Note found.",
+    "NOTE_NOT_FOUND": "Note not found.",
+    "NOTE_UPDATE": "Note update.",
+    "NOTE_NOT_UPDATE": "Note not update.",
+    "NOTE_DELETE": "note(s) deleted successfully.",
+    "NOTE_NOT_DELETE": "Note(s) not found or already deleted.",
+    "PROVIDE_NOTE_ID_OR_IDS":"Please provide either `id` or an array of `ids`.",
 };

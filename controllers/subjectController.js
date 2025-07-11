@@ -7,7 +7,7 @@ const staticStatus = require("../static/status");
 const staticStatusCode = require("../static/statusCode");
 const staticUser = require("../static/user");
 
-const { Subject, UserSubject } = require("../models/indexModel");
+const { Subject, UserSubject, SaveChat } = require("../models/indexModel");
 
 //Access by admin
 const create = async (req, res) => {
@@ -279,32 +279,27 @@ const getAllSubjects = async (req, res) => {
 
 const getAllChaptersBySubject = async (req, res) => {
     try {
-        if (!req?.user && req?.user?.userType !== staticUser?.USER) {
-            return res.status(staticStatusCode.unauthorized).json({
-                status: staticStatus.FALSE,
-                message: staticMessage.UNAUTHORIZED,
+        if (!req?.user || req?.user?.userType !== staticUser?.USER) {
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED,
             });
         }
 
-        const { subject, page, limit } = req.query;
-        if (!subject) {
-            return res.status(staticStatusCode.badRequest).json({
-                status: staticStatus.FALSE,
-                message: "Query param 'subject' is required.",
-            });
+        const { subject, page, limit } = req?.query;
+
+        const whereClause = {
+            userId: req?.user?.id,
+            chapterName: { [Op.ne]: null }
+        };
+
+        if (subject) {
+            whereClause.subject = subject?.toLowerCase();
         }
 
         const baseQuery = {
-            attributes: [
-                "id",
-                "subject",
-                "chapterName"
-            ],
-            where: {
-                userId: req.user.id,
-                subject: subject.toLowerCase(),
-                chapterName: { [Op.ne]: null },   // exclude the subject rows
-            },
+            attributes: ["id", "subject", "chapterName"],
+            where: whereClause,
             order: [["createdAt", "DESC"]],
             raw: true,
         };
@@ -316,16 +311,16 @@ const getAllChaptersBySubject = async (req, res) => {
 
         const chapters = await UserSubject.findAll(baseQuery);
 
-        return res.status(staticStatusCode.ok).json({
-            status: staticStatus.TRUE,
-            message: staticMessage.CHAPTERS_FOUND || "Chapters found.",
+        return res.status(staticStatusCode?.ok).json({
+            status: staticStatus?.TRUE,
+            message: staticMessage?.CHAPTERS_FOUND || "Chapters found.",
             page: page ? parseInt(page) : null,
-            totalRows: chapters.length,
+            totalRows: chapters?.length,
             rows: chapters,
         });
     } catch (error) {
-        return res.status(staticStatusCode.InternalServerError).json({
-            status: staticStatus.FALSE,
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
             message: `${error}`,
         });
     }
@@ -430,6 +425,226 @@ const update = async (req, res) => {
     }
 };
 
+const getAllNotes = async (req, res) => {
+    try {
+        if (!req?.user || req?.user?.userType !== staticUser?.USER) {
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED,
+            });
+        }
+
+        const { subject, chapterName, page, limit, search, startDate, endDate } = req?.query;
+
+        const whereClause = {
+            userId: req?.user?.id
+        };
+
+        if (search) {
+            whereClause[Op.or] = [
+                { notes: { [Op.like]: `%${search}%` } },
+                { chatData: { [Op.like]: `%${search}%` } }
+            ];
+        }
+
+        if (startDate && endDate) {
+            whereClause.createdAt = {
+                [Op.between]: [
+                    moment(startDate, "YYYY-MM-DD").startOf("day").toDate(),
+                    moment(endDate, "YYYY-MM-DD").endOf("day").toDate()
+                ]
+            };
+        } else if (startDate) {
+            whereClause.createdAt = {
+                [Op.gte]: moment(startDate, "YYYY-MM-DD").startOf("day").toDate()
+            };
+        } else if (endDate) {
+            whereClause.createdAt = {
+                [Op.lte]: moment(endDate, "YYYY-MM-DD").endOf("day").toDate()
+            };
+        }
+
+        const subjectWhere = {};
+        if (subject) subjectWhere.subject = subject?.toLowerCase();
+        if (chapterName) subjectWhere.chapterName = chapterName?.toLowerCase();
+
+        const pagination = {};
+        if (page && limit) {
+            pagination.offset = (parseInt(page) - 1) * parseInt(limit);
+            pagination.limit = parseInt(limit);
+        }
+
+        const notes = await SaveChat.findAll({
+            where: whereClause,
+            include: [
+                {
+                    model: UserSubject,
+                    as: "subjectData",
+                    where: Object.keys(subjectWhere)?.length > 0 ? subjectWhere : undefined,
+                    attributes: ["id", "subject", "chapterName", "subjectImage"],
+                    required: true // Important: ensures filter applies and non-matching are excluded
+                }
+            ],
+            order: [["createdAt", "DESC"]],
+            ...pagination,
+            raw: true,
+            nest: true
+        });
+
+        return res.status(staticStatusCode?.ok).json({
+            status: staticStatus?.TRUE,
+            message: staticMessage?.NOTES_ARE_FOUND,
+            page: page ? parseInt(page) : null,
+            totalRows: notes?.length,
+            rows: notes
+        });
+
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`
+        });
+    }
+};
+
+const getNote = async (req, res) => {
+    try {
+        if (!req?.user || req?.user?.userType !== staticUser?.USER) {
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED,
+            });
+        }
+
+        const { id } = req?.params;
+
+        const whereClause = {
+            id,
+            userId: req?.user?.id
+        };
+
+
+        const notes = await SaveChat.findAll({
+            where: whereClause,
+            include: [
+                {
+                    model: UserSubject,
+                    as: "subjectData",
+                    attributes: ["id", "subject", "chapterName", "subjectImage"],
+                    required: true
+                }
+            ]
+        });
+
+        return res.status(staticStatusCode?.ok).json({
+            status: staticStatus?.TRUE,
+            message: staticMessage?.NOTE_FOUND,
+            data: notes[0]
+        });
+
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`
+        });
+    }
+};
+
+const updateNote = async (req, res) => {
+    try {
+        if (!req?.user || req?.user?.userType !== staticUser?.USER) {
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED,
+            });
+        }
+        const { id } = req?.params;
+        const { notes } = req?.body;
+
+        const note = await SaveChat.findOne({ where: { id, userId: req?.user?.id } });
+        if (!note) {
+            return res.status(404).json({
+                status: staticStatus?.TRUE,
+                message: staticMessage?.NOTE_NOT_FOUND
+            });
+        }
+
+        let updated = await SaveChat.update(
+            {
+                notes: notes || note?.notes,
+                updatedAt: moment().format("YYYY-MM-DD HH:mm:ss")
+            },
+            { where: { id } }
+        );
+        if (updated[0] > 0) {
+            return res.status(staticStatusCode?.ok).json({
+                status: staticStatus?.TRUE,
+                message: staticMessage?.NOTE_UPDATE
+            });
+        } else {
+            return res.status(staticStatusCode?.ok).json({
+                status: staticStatus?.TRUE,
+                message: staticMessage?.NOTE_NOT_UPDATE
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`
+        });
+    }
+};
+
+const deleteNotes = async (req, res) => {
+    try {
+        const { id, ids } = req.body;
+
+        if (!req?.user || req?.user?.userType !== staticUser?.USER) {
+            return res.status(staticStatusCode.unauthorized).json({
+                status: staticStatus.FALSE,
+                message: staticMessage.UNAUTHORIZED,
+            });
+        }
+
+        let deleteCount = 0;
+
+        if (id) {
+            // Single delete
+            deleteCount = await SaveChat.destroy({
+                where: { id, userId: req?.user?.id }
+            });
+        } else if (Array.isArray(ids) && ids?.length > 0) {
+            // Multiple delete
+            deleteCount = await SaveChat.destroy({
+                where: { id: ids, userId: req?.user?.id }
+            });
+        } else {
+            return res.status(staticStatusCode?.badRequest).json({
+                status: staticStatus.FALSE,
+                message: staticMessage?.PROVIDE_NOTE_ID_OR_IDS
+            });
+        }
+
+        if (deleteCount === 0) {
+            return res.status(staticStatusCode.ok).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.NOTE_NOT_DELETE
+            });
+        }
+
+        return res.status(staticStatusCode.ok).json({
+            status: staticStatus?.TRUE,
+            message: `${deleteCount} ${staticMessage?.NOTE_DELETE}`
+        });
+
+    } catch (error) {
+        return res.status(staticStatusCode.InternalServerError).json({
+            status: staticStatus.FALSE,
+            message: `${error}`
+        });
+    }
+};
+
 // const drop = async (req, res) => {
 //     try {
 //         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
@@ -485,8 +700,11 @@ module.exports = {
     getAll,
     getAllSubjects,
     getAllSubjectList,
-
     getAllChaptersBySubject,
     update,
+    getAllNotes,
+    getNote,
+    updateNote,
+    deleteNotes
     // drop
 };

@@ -15,7 +15,11 @@ module.exports = () => {
     // router.delete("/get-prompt", jwtAuthentication?.jwtAuth, subjectController?.drop);
     router.get("/get-all-subjects", jwtAuthentication?.jwtAuth, subjectController?.getAllSubjects);
     router.get("/get-all-chapters", jwtAuthentication?.jwtAuth, subjectController?.getAllChaptersBySubject);
-    
+
     router.get("/get-all-subjects-list", jwtAuthentication?.jwtAuth, subjectController?.getAllSubjectList);
+    router.get("/get-all-notes", jwtAuthentication?.jwtAuth, subjectController?.getAllNotes);
+    router.get("/get-note/:id", jwtAuthentication?.jwtAuth, subjectController?.getNote);
+    router.put("/update-note/:id", jwtAuthentication?.jwtAuth, subjectController?.updateNote);
+    router.delete("/delete-note", jwtAuthentication?.jwtAuth, subjectController?.deleteNotes);
     return router;
 }
