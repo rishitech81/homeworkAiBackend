@@ -20,6 +20,7 @@ module.exports = () => {
     router.get("/get-all-notes", jwtAuthentication?.jwtAuth, subjectController?.getAllNotes);
     router.get("/get-note/:id", jwtAuthentication?.jwtAuth, subjectController?.getNote);
     router.put("/update-note/:id", jwtAuthentication?.jwtAuth, subjectController?.updateNote);
+    router.put("/update-book-mark", jwtAuthentication?.jwtAuth, subjectController?.updateBookMark);
     router.delete("/delete-note", jwtAuthentication?.jwtAuth, subjectController?.deleteNotes);
     return router;
 }

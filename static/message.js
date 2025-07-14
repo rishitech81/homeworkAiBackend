@@ -120,5 +120,7 @@ module.exports = {
     "NOTE_NOT_UPDATE": "Note not update.",
     "NOTE_DELETE": "note(s) deleted successfully.",
     "NOTE_NOT_DELETE": "Note(s) not found or already deleted.",
-    "PROVIDE_NOTE_ID_OR_IDS":"Please provide either `id` or an array of `ids`.",
+    "PROVIDE_NOTE_ID_OR_IDS": "Please provide either `id` or an array of `ids`.",
+    "BOOK_MARK_UPDATE": "Bookmark update.",
+    "BOOK_MARK_NOT_UPDATE": "Bookmark not update.",
 };

@@ -27,6 +27,10 @@ const SaveChat = sequelize.define("SaveChat", {
         "type": DataTypes.STRING,
         "allowNull": true,
     },
+    "isBookMark": {
+        "type": DataTypes.BOOLEAN,
+        "allowNull": true,
+    },
     "createdAt": {
         "type": DataTypes.DATE,
         "allowNull": true

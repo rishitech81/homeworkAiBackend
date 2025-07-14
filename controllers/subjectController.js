@@ -645,6 +645,45 @@ const deleteNotes = async (req, res) => {
     }
 };
 
+const updateBookMark = async (req, res) => {
+    try {
+        const { id, bookMark } = req?.body;
+
+        if (!req?.user || req?.user?.userType !== staticUser?.USER) {
+            return res.status(staticStatusCode.unauthorized).json({
+                status: staticStatus.FALSE,
+                message: staticMessage.UNAUTHORIZED,
+            });
+        }
+        // Single delete
+        let updateBookMarksData = await SaveChat.update({
+            "isBookMark": bookMark,
+            updatedAt: moment().format("YYYY-MM-DD HH:mm:ss")
+        },
+            {
+                where: { id, userId: req?.user?.id }
+            });
+
+
+        if (updateBookMarksData[0] > 0) {
+            return res.status(staticStatusCode.ok).json({
+                status: staticStatus?.TRUE,
+                message: staticMessage?.BOOK_MARK_UPDATE
+            });
+        } else {
+            return res.status(staticStatusCode.ok).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.BOOK_MARK_NOT_UPDATE
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode.InternalServerError).json({
+            status: staticStatus.FALSE,
+            message: `${error}`
+        });
+    }
+};
+
 // const drop = async (req, res) => {
 //     try {
 //         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
@@ -705,6 +744,7 @@ module.exports = {
     getAllNotes,
     getNote,
     updateNote,
+    updateBookMark,
     deleteNotes
     // drop
 };
