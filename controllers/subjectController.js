@@ -1,7 +1,13 @@
 const { Op, Sequelize } = require("sequelize");
 const moment = require("moment");
 const crypto = require("crypto");
-
+const fs = require('fs');
+const path = require('path');
+const axios = require('axios');
+const { v4: uuidv4 } = require('uuid');
+const env = require("dotenv");
+env.config();
+const envImageUrl = process.env.DEV_MODE === "true" ? process.env.DEV_IMAGE_URL : process.env.PROD_IMAGE_URL;
 const staticMessage = require("../static/message");
 const staticStatus = require("../static/status");
 const staticStatusCode = require("../static/statusCode");
@@ -117,39 +123,48 @@ const addSubject = async (req, res) => {
                 "userId": req?.user?.id,
                 "subject": req?.body?.subject?.toLowerCase(),
                 "chapterName": req?.body?.chapterName?.toLowerCase(),
-                "subjectImage": req.body.subjectImage,
+                "subjectImage": req?.body.subjectImage,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
-            const existSubject = await UserSubject.findOne({ "where": { "subject": subjectData?.subject, "userId": req?.user?.id } });
-            if (existSubject) {
+
+            const imageResponse = await axios.get(subjectData?.subjectImage, { responseType: 'stream' });
+
+            const fileName = `image_${uuidv4()}.png`;
+            const savePath = path.join(__dirname, '../images/subjectImages', fileName);
+            const fileStream = fs.createWriteStream(savePath);
+
+            await new Promise((resolve, reject) => {
+                imageResponse.data.pipe(fileStream);
+                fileStream.on('finish', resolve);
+                fileStream.on('error', reject);
+            });
+
+            // Generate your server-accessible URL (update this based on your actual URL path)
+            const serverUrl = `${envImageUrl}images/subjectImages/${fileName}`;
+            // console.log(serverUrl)
+            subjectData.subjectImage = serverUrl;
+
+            const existChapter = await UserSubject.findOne({ "where": { "subject": subjectData?.subject, "userId": req?.user?.id, "chapterName": subjectData?.chapterName } });
+            if (existChapter) {
                 return res.status(staticStatusCode?.ok)
                     .json({
                         "status": staticStatus?.FALSE,
-                        "message": staticMessage?.SUBJECT_EXIST
+                        "message": staticMessage?.CHAPTER_EXIST
                     });
             } else {
-                const existChapter = await UserSubject.findOne({ "where": { "subject": subjectData?.subject, "userId": req?.user?.id, "chapterName": subjectData?.chapterName } });
-                if (existChapter) {
+                const addSubject = await UserSubject.create(subjectData);
+                if (addSubject && Object?.keys(addSubject)?.length > staticStatus?.ZERO) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.TRUE,
+                            "message": staticMessage?.SUBJECT_ADD
+                        });
+                } else {
                     return res.status(staticStatusCode?.ok)
                         .json({
                             "status": staticStatus?.FALSE,
-                            "message": staticMessage?.CHAPTER_EXIST
+                            "message": staticMessage?.SUBJECT_NOT_ADD
                         });
-                } else {
-                    const addSubject = await UserSubject.create(subjectData);
-                    if (addSubject && Object?.keys(addSubject)?.length > staticStatus?.ZERO) {
-                        return res.status(staticStatusCode?.ok)
-                            .json({
-                                "status": staticStatus?.TRUE,
-                                "message": staticMessage?.SUBJECT_ADD
-                            });
-                    } else {
-                        return res.status(staticStatusCode?.ok)
-                            .json({
-                                "status": staticStatus?.FALSE,
-                                "message": staticMessage?.SUBJECT_NOT_ADD
-                            });
-                    }
                 }
             }
         } else {

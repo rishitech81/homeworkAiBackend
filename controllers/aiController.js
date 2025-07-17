@@ -943,7 +943,7 @@ const getChat = async (req, res) => {
                         {
                             "model": UserSubject,
                             "as": "UserSubject",
-                            "attributes": ["id", "subject", "subjectImage", "chapterName", "title", "createdAt"]
+                            "attributes": ["id", "subject", "subjectImage", "chapterName", "createdAt"]
                         },
                         {
                             "model": ChatData,
@@ -982,7 +982,7 @@ const getChat = async (req, res) => {
                         {
                             "model": UserSubject,
                             "as": "UserSubject",
-                            "attributes": ["id", "subject", "subjectImage", "chapterName", "title", "createdAt"]
+                            "attributes": ["id", "subject", "subjectImage", "chapterName", "createdAt"]
                         },
                         {
                             "model": ChatData,

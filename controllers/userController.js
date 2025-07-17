@@ -1105,7 +1105,7 @@ const get = async (req, res) => {
                     {
                         "model": UserSubject,
                         "as": "UserSubject",
-                        "attributes": ["id", "subject", "subjectImage", "chapterName", "title", "createdAt"],
+                        "attributes": ["id", "subject", "subjectImage", "chapterName", "createdAt"],
                         "order": [["createdAt", "DESC"]]
                     },
                     {
