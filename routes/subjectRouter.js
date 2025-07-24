@@ -22,5 +22,8 @@ module.exports = () => {
     router.put("/update-note/:id", jwtAuthentication?.jwtAuth, subjectController?.updateNote);
     router.put("/update-book-mark", jwtAuthentication?.jwtAuth, subjectController?.updateBookMark);
     router.delete("/delete-note", jwtAuthentication?.jwtAuth, subjectController?.deleteNotes);
+
+    
+    // router.get("/get-all-subjects-and-chapters", jwtAuthentication?.jwtAuth, subjectController?.getAllSubjectsAndChapters);
     return router;
 }

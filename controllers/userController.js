@@ -2008,23 +2008,40 @@ const getDetails = async (req, res) => {
                         });
                 }
             } else if (filter === "subject") {
-                const userSubjects = await UserSubject.findAndCountAll({
+                const subjectChapterRows = await UserSubject.findAll({
                     "where": { "userId": userId },
+                    "attributes": ["id", "subject", "subjectImage", "chapterName"],
+                    "order": [["subject", "ASC"], ["createdAt", "DESC"]],
                     "offset": parseInt(offset),
-                    "limit": parseInt(limit),
-                    "order": [["createdAt", "DESC"]],
-                    "distinct": true
+                    "limit": parseInt(limit)
                 });
 
-                if (userSubjects?.count > 0) {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.TRUE,
-                            "message": staticMessage?.SUBJECTS_FOUND,
-                            "page": parseInt(page),
-                            "totalRows": userSubjects?.count,
-                            "rows": userSubjects?.rows
-                        });
+                // Group by subject
+                const grouped = {};
+
+                subjectChapterRows.forEach(row => {
+                    const { subject, chapterName, id } = row;
+
+                    if (!grouped[subject]) {
+                        grouped[subject] = [];
+                    }
+
+                    grouped[subject].push({ id, "chapter": chapterName });
+                });
+
+                // Format output
+                const result = Object.entries(grouped).map(([subject, chapters]) => ({
+                    subject,
+                    "chapterName": chapters
+                }));
+                if (result?.length > 0) {
+                    return res.status(staticStatusCode?.ok).json({
+                        "status": staticStatus?.TRUE,
+                        "message": staticMessage?.SUBJECTS_FOUND,
+                        "page": page ? parseInt(page) : null,
+                        "rows": result?.length,
+                        "data": result
+                    });
                 } else {
                     return res.status(staticStatusCode?.ok)
                         .json({
@@ -2032,6 +2049,7 @@ const getDetails = async (req, res) => {
                             "message": staticMessage?.SUBJECTS_NOT_FOUND
                         });
                 }
+
             } else if (filter === "prompts") {
                 const userPrompts = await ChatHistory.findAndCountAll({
                     "where": { "userId": userId },

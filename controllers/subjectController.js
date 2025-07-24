@@ -699,6 +699,79 @@ const updateBookMark = async (req, res) => {
     }
 };
 
+const getAllSubjectsAndChapters = async (req, res) => {
+    try {
+        if (req?.user && (req?.user?.userType === staticUser.ADMIN || req?.user?.userType === staticUser.USER)) {
+            const { userId, search, page, limit } = req?.query;
+            const whereClause = {};
+
+            if (req?.user?.userType === staticUser?.USER) {
+                whereClause.userId = req?.user?.id;
+            }
+
+            if (req?.user?.userType === staticUser?.ADMIN) {
+                whereClause.userId = userId;
+            }
+
+            if (search) {
+                whereClause.subject = { [Op.like]: `%${search}%` };
+            }
+
+            const pagination = {};
+            if (page && limit) {
+                const offset = (parseInt(page) - 1) * parseInt(limit);
+                pagination.offset = offset;
+                pagination.limit = parseInt(limit);
+            }
+
+            const subjectChapterRows = await UserSubject.findAll({
+                "where": whereClause,
+                "attributes": ["id", "subject", "subjectImage", "chapterName"],
+                "order": [["subject", "ASC"], ["createdAt", "DESC"]],
+                ...pagination
+            });
+
+            // Group by subject
+            const grouped = {};
+
+            subjectChapterRows.forEach(row => {
+                const { subject, chapterName, id } = row;
+
+                if (!grouped[subject]) {
+                    grouped[subject] = [];
+                }
+
+                grouped[subject].push({ id, "chapter": chapterName });
+            });
+
+            // Format output
+            const result = Object.entries(grouped).map(([subject, chapters]) => ({
+                subject,
+                "chapterName": chapters
+            }));
+
+            return res.status(staticStatusCode?.ok).json({
+                "status": staticStatus?.TRUE,
+                "message": staticMessage?.SUBJECTS_FOUND,
+                "page": page ? parseInt(page) : null,
+                "rows": result?.length,
+                "data": result
+            });
+
+        } else {
+            return res.status(staticStatusCode?.unauthorized).json({
+                "status": staticStatus?.FALSE,
+                "message": staticMessage?.UNAUTHORIZED
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            "status": staticStatus?.FALSE,
+            "message": `${error}`
+        });
+    }
+};
+
 // const drop = async (req, res) => {
 //     try {
 //         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
@@ -760,6 +833,7 @@ module.exports = {
     getNote,
     updateNote,
     updateBookMark,
-    deleteNotes
+    deleteNotes,
+    getAllSubjectsAndChapters
     // drop
 };
