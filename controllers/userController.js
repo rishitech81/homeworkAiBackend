@@ -2209,6 +2209,53 @@ const updateProfilePic = async (req, res) => {
     }
 };
 
+const countUsersByDate = async (req, res) => {
+    try {
+        const filterType = req?.query?.filter || "daily"; // daily / monthly / yearly
+        let startDate, endDate;
+
+        if (filterType === "daily") {
+            startDate = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
+            endDate = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
+        } else if (filterType === "monthly") {
+            startDate = moment().startOf("month").format("YYYY-MM-DD HH:mm:ss");
+            endDate = moment().endOf("month").format("YYYY-MM-DD HH:mm:ss");
+        } else if (filterType === "yearly") {
+            startDate = moment().startOf("year").format("YYYY-MM-DD HH:mm:ss");
+            endDate = moment().endOf("year").format("YYYY-MM-DD HH:mm:ss");
+        } else {
+            return res.status(staticStatusCode?.badRequest)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": "Invalid filter. Use 'daily', 'monthly', or 'yearly'."
+                });
+        }
+
+        const count = await User.count({
+            "where": {
+                "userType": staticUser?.USER,
+                "isActive": true,
+                "verifyOtp": true,
+                "createdAt": {
+                    [Op.between]: [startDate, endDate]
+                }
+            }
+        });
+        return res.status(staticStatusCode?.ok)
+            .json({
+                "status": staticStatus?.TRUE,
+                "message": `User count for ${filterType}`,
+                "count": count
+            });
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "message": error?.message || "Something went wrong"
+            });
+    }
+};
+
 module.exports = {
     isExistName,
     registration,
@@ -2232,5 +2279,6 @@ module.exports = {
     downloadUserDetails,
     getDetails,
     deleteUser,
-    updateProfilePic
+    updateProfilePic,
+    countUsersByDate
 };

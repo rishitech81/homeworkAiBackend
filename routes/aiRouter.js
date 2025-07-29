@@ -19,5 +19,7 @@ module.exports = () => {
     router.get("/get-all-save-chat", jwtAuthentication?.jwtAuth, aiController?.getAllSavedChats);
     router.get("/get-all-subject-save-chat", jwtAuthentication?.jwtAuth, aiController?.getAllSavedSubjectChats);
     
+    router.get("/count-prompts", jwtAuthentication?.jwtAuth, aiController?.countPromptsByDate);
+    
     return router;
 }

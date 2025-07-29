@@ -39,5 +39,6 @@ module.exports = () => {
     router.get("/details", jwtAuthentication?.jwtAuth, userController?.getUserDetails);
     router.delete("/delete", userController?.deleteUser);
 
+    router.get("/count-users", jwtAuthentication?.jwtAuth, userController?.countUsersByDate);
     return router;
 }

@@ -1283,6 +1283,51 @@ const getAllSavedSubjectChats = async (req, res) => {
     }
 };
 
+const countPromptsByDate = async (req, res) => {
+    try {
+        const filterType = req?.query?.filter || "daily"; // default to daily
+        let startDate, endDate;
+
+        if (filterType === "daily") {
+            startDate = moment().startOf('day').toDate();
+            endDate = moment().endOf('day').toDate();
+        } else if (filterType === "monthly") {
+            startDate = moment().startOf('month').toDate();
+            endDate = moment().endOf('month').toDate();
+        } else if (filterType === "yearly") {
+            startDate = moment().startOf('year').toDate();
+            endDate = moment().endOf('year').toDate();
+        } else {
+            return res.status(staticStatusCode?.badRequest)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": "Invalid filter. Use 'daily', 'monthly', or 'yearly'."
+                });
+        }
+
+        const count = await ChatData.count({
+            "where": {
+                "createdAt": {
+                    [Op.between]: [startDate, endDate]
+                }
+            }
+        });
+        return res.status(staticStatusCode?.ok)
+            .json({
+                "status": staticStatus?.TRUE,
+                "message": `Chat count for ${filterType}`,
+                "count": count
+            });
+
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "message": error?.message || "Something went wrong"
+            });
+    }
+};
+
 module.exports = {
     generate,
     saveChat,
@@ -1291,5 +1336,6 @@ module.exports = {
     getChat,
     getAllChats,
     generateImage,
-    getAllSavedSubjectChats
+    getAllSavedSubjectChats,
+    countPromptsByDate
 };
