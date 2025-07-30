@@ -1,4 +1,4 @@
-const { Op } = require("sequelize");
+const { Op, fn, col, literal } = require("sequelize");
 const moment = require("moment");
 const crypto = require("crypto");
 const bcrypt = require("bcrypt");
@@ -2039,8 +2039,8 @@ const getDetails = async (req, res) => {
                         "status": staticStatus?.TRUE,
                         "message": staticMessage?.SUBJECTS_FOUND,
                         "page": page ? parseInt(page) : null,
-                        "rows": result?.length,
-                        "data": result
+                        "totalRows": result?.length,
+                        "rows": result
                     });
                 } else {
                     return res.status(staticStatusCode?.ok)
@@ -2211,41 +2211,106 @@ const updateProfilePic = async (req, res) => {
 
 const countUsersByDate = async (req, res) => {
     try {
-        const filterType = req?.query?.filter || "daily"; // daily / monthly / yearly
-        let startDate, endDate;
+        const filterType = req?.query?.filter || "daily";
+        let startDate, endDate, dateFormat, loopFormat, loopUnit;
 
         if (filterType === "daily") {
-            startDate = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
-            endDate = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
+            startDate = moment().startOf("day");
+            endDate = moment().endOf("day");
+            dateFormat = "%d-%m-%Y";
+            loopFormat = "DD-MM-YYYY";
+            loopUnit = "day";
         } else if (filterType === "monthly") {
-            startDate = moment().startOf("month").format("YYYY-MM-DD HH:mm:ss");
-            endDate = moment().endOf("month").format("YYYY-MM-DD HH:mm:ss");
+            startDate = moment().startOf("month");
+            endDate = moment(); // Only until current date, not full month
+            dateFormat = "%d-%m-%Y";
+            loopFormat = "DD-MM-YYYY";
+            loopUnit = "day";
         } else if (filterType === "yearly") {
-            startDate = moment().startOf("year").format("YYYY-MM-DD HH:mm:ss");
-            endDate = moment().endOf("year").format("YYYY-MM-DD HH:mm:ss");
+            startDate = moment().startOf("year");
+            endDate = moment(); // Only until current month
+            dateFormat = "%m-%Y";
+            loopFormat = "MM-YYYY";
+            loopUnit = "month";
         } else {
-            return res.status(staticStatusCode?.badRequest)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": "Invalid filter. Use 'daily', 'monthly', or 'yearly'."
-                });
+            return res.status(staticStatusCode?.badRequest).json({
+                status: staticStatus?.FALSE,
+                message: "Invalid filter. Use 'daily', 'monthly', or 'yearly'."
+            });
         }
 
-        const count = await User.count({
+        const users = await User.findAll({
+            attributes: [
+                [fn("DATE_FORMAT", col("createdAt"), dateFormat), "date"],
+                [fn("COUNT", col("id")), "users"]
+            ],
+            where: {
+                "userType": staticUser?.USER,
+                "isActive": staticStatus?.TRUE,
+                "verifyOtp": staticStatus?.TRUE,
+                "createdAt": {
+                    [Op.between]: [startDate.toDate(), endDate.toDate()]
+                }
+            },
+            group: [literal(`DATE_FORMAT(createdAt, '${dateFormat}')`)],
+            order: [literal(`DATE_FORMAT(createdAt, '${dateFormat}')`)]
+        });
+
+        const userMap = {};
+        users.forEach(u => {
+            userMap[u.get("date")] = parseInt(u.get("users"));
+        });
+
+        const result = [];
+        const current = startDate.clone();
+        while (current.isSameOrBefore(endDate, loopUnit)) {
+            const formatted = current.format(loopFormat);
+            result.push({
+                date: formatted,
+                users: userMap[formatted] || 0
+            });
+            current.add(1, loopUnit);
+        }
+
+        return res.status(staticStatusCode?.ok).json({
+            status: staticStatus?.TRUE,
+            message: `User count for ${filterType}`,
+            count: result
+        });
+
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: error?.message || "Something went wrong"
+        });
+    }
+};
+
+const countApi = async (req, res) => {
+    try {
+        const countPrompts = await ChatData.count({});
+        const countUsers = await User.count({
             "where": {
                 "userType": staticUser?.USER,
-                "isActive": true,
-                "verifyOtp": true,
-                "createdAt": {
-                    [Op.between]: [startDate, endDate]
-                }
+                "isActive": staticStatus?.TRUE,
+            }
+        });
+        const countSubscribedUsers = await User.count({
+            "where": {
+                "userType": staticUser?.USER,
+                "isActive": staticStatus?.TRUE,
+                "useSubscription": staticStatus?.TRUE,
             }
         });
         return res.status(staticStatusCode?.ok)
             .json({
                 "status": staticStatus?.TRUE,
-                "message": `User count for ${filterType}`,
-                "count": count
+                "message": "Count data are found.",
+                "count": {
+                    "countUsers": countUsers,
+                    "countSubscribedUsers": countSubscribedUsers,
+                    "countPrompts": countPrompts
+                }
             });
     } catch (error) {
         return res.status(staticStatusCode?.InternalServerError)
@@ -2255,6 +2320,8 @@ const countUsersByDate = async (req, res) => {
             });
     }
 };
+
+
 
 module.exports = {
     isExistName,
@@ -2280,5 +2347,6 @@ module.exports = {
     getDetails,
     deleteUser,
     updateProfilePic,
-    countUsersByDate
+    countUsersByDate,
+    countApi
 };

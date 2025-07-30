@@ -1,4 +1,4 @@
-const { Op, where } = require("sequelize");
+const { Op, fn, col, literal } = require("sequelize");
 const sequelize = require("../config/database");
 const crypto = require("crypto");
 const path = require("path");
@@ -1285,48 +1285,81 @@ const getAllSavedSubjectChats = async (req, res) => {
 
 const countPromptsByDate = async (req, res) => {
     try {
-        const filterType = req?.query?.filter || "daily"; // default to daily
-        let startDate, endDate;
+        const filterType = req?.query?.filter || "daily";
+        let startDate, endDate, dateFormat, loopFormat, loopUnit;
 
         if (filterType === "daily") {
-            startDate = moment().startOf('day').toDate();
-            endDate = moment().endOf('day').toDate();
+            startDate = moment().startOf("day");
+            endDate = moment().endOf("day");
+            dateFormat = "%d-%m-%Y";
+            loopFormat = "DD-MM-YYYY";
+            loopUnit = "day";
         } else if (filterType === "monthly") {
-            startDate = moment().startOf('month').toDate();
-            endDate = moment().endOf('month').toDate();
+            startDate = moment().startOf("month");
+            endDate = moment(); // Up to current day of this month
+            dateFormat = "%d-%m-%Y";
+            loopFormat = "DD-MM-YYYY";
+            loopUnit = "day";
         } else if (filterType === "yearly") {
-            startDate = moment().startOf('year').toDate();
-            endDate = moment().endOf('year').toDate();
+            startDate = moment().startOf("year");
+            endDate = moment(); // Up to current month
+            dateFormat = "%m-%Y";
+            loopFormat = "MM-YYYY";
+            loopUnit = "month";
         } else {
-            return res.status(staticStatusCode?.badRequest)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": "Invalid filter. Use 'daily', 'monthly', or 'yearly'."
-                });
+            return res.status(staticStatusCode?.badRequest).json({
+                status: staticStatus?.FALSE,
+                message: "Invalid filter. Use 'daily', 'monthly', or 'yearly'."
+            });
         }
 
-        const count = await ChatData.count({
-            "where": {
-                "createdAt": {
-                    [Op.between]: [startDate, endDate]
+        // Get prompt counts grouped by formatted date
+        const promptData = await ChatData.findAll({
+            attributes: [
+                [fn("DATE_FORMAT", col("createdAt"), dateFormat), "date"],
+                [fn("COUNT", col("id")), "prompts"]
+            ],
+            where: {
+                createdAt: {
+                    [Op.between]: [startDate.toDate(), endDate.toDate()]
                 }
-            }
+            },
+            group: [literal(`DATE_FORMAT(createdAt, '${dateFormat}')`)],
+            order: [literal(`DATE_FORMAT(createdAt, '${dateFormat}')`)]
         });
-        return res.status(staticStatusCode?.ok)
-            .json({
-                "status": staticStatus?.TRUE,
-                "message": `Chat count for ${filterType}`,
-                "count": count
+
+        // Convert results to a map for fast lookup
+        const promptMap = {};
+        promptData.forEach(entry => {
+            promptMap[entry.get("date")] = parseInt(entry.get("prompts"));
+        });
+
+        // Loop through expected range to fill all dates/months
+        const result = [];
+        const current = startDate.clone();
+        while (current.isSameOrBefore(endDate, loopUnit)) {
+            const formatted = current.format(loopFormat); // e.g., 01-07-2025 or 07-2025
+            result.push({
+                date: formatted,
+                prompts: promptMap[formatted] || 0
             });
+            current.add(1, loopUnit);
+        }
+
+        return res.status(staticStatusCode?.ok).json({
+            status: staticStatus?.TRUE,
+            message: `Chat count for ${filterType}`,
+            count: result
+        });
 
     } catch (error) {
-        return res.status(staticStatusCode?.InternalServerError)
-            .json({
-                "status": staticStatus?.FALSE,
-                "message": error?.message || "Something went wrong"
-            });
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: error?.message || "Something went wrong"
+        });
     }
 };
+
 
 module.exports = {
     generate,
