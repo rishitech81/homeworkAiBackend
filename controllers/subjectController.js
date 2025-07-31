@@ -442,19 +442,24 @@ const update = async (req, res) => {
 
 const getAllNotes = async (req, res) => {
     try {
-        if (!req?.user || req?.user?.userType !== staticUser?.USER) {
+        if (!req?.user || (req?.user?.userType !== staticUser?.USER && req?.user?.userType !== staticUser?.ADMIN)) {
             return res.status(staticStatusCode?.unauthorized).json({
                 status: staticStatus?.FALSE,
                 message: staticMessage?.UNAUTHORIZED,
             });
         }
-
+        let whereClause = {};
         const { subject, chapterName, page, limit, search, startDate, endDate } = req?.query;
+        if (req?.user?.userType === staticUser?.USER) {
+            whereClause = {
+                userId: req?.user?.id
+            };
 
-        const whereClause = {
-            userId: req?.user?.id
-        };
-
+        } else {
+            whereClause = {
+                userId: req?.query?.userId
+            };
+        }
         if (search) {
             whereClause[Op.or] = [
                 { notes: { [Op.like]: `%${search}%` } },
