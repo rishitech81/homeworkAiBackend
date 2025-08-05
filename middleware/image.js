@@ -4,6 +4,11 @@ const fs = require("fs");
 
 const attachedFiles = "./images/attachedFiles";
 const profilePic = "./images/profilePic";
+const dynamicImage = "./images/dynamicImage";
+
+if (!fs.existsSync(dynamicImage)) {
+    fs.mkdirSync(dynamicImage, { "recursive": true });
+}
 
 if (!fs.existsSync(attachedFiles)) {
     fs.mkdirSync(attachedFiles, { "recursive": true });
@@ -19,6 +24,9 @@ const storage = multer.diskStorage({
             cb(null, attachedFiles);
         } else if (file.fieldname === "profilePic") {
             cb(null, profilePic);
+        }
+        else if (file.fieldname === "dynamicImage") {
+            cb(null, dynamicImage);
         }
         else {
             cb(new Error("Unknown field name"), false);
@@ -43,10 +51,16 @@ const upload = multer({
                 return cb(new Error("only allow png, jpg, jpeg format"), false);
             }
         }
+        else if (file.fieldname === "dynamicImage") {
+            if (!file.originalname.match(/\.(png|jpg|jpeg)$/)) {
+                return cb(new Error("only allow png, jpg, jpeg format"), false);
+            }
+        }
         cb(null, true);
     },
 });
 
 const attachedFileData = upload.single("attachedFile");
 const profilePicData = upload.single("profilePic");
-module.exports = { attachedFileData, profilePicData };
+const dynamicImageData = upload.single("dynamicImage");
+module.exports = { attachedFileData, profilePicData , dynamicImageData };

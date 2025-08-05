@@ -6,6 +6,8 @@ const subscriptionRouter = require("./subscriptionRouter")();
 const userSubscriptionRouter = require("./userSubscriptionRouter")();
 const subjectRouter = require("./subjectRouter")();
 const aiRouter = require("./aiRouter")();
+const dynamicContentRouter = require("./dynamicContentRouter")();
+
 module.exports = () => {
     router.get("/", async (req, res) => {
         res.send("Welcome");
@@ -15,6 +17,7 @@ module.exports = () => {
     router.use("/user-subscription", userSubscriptionRouter);
     router.use("/ai", aiRouter);
     router.use("/subject", subjectRouter);
+    router.use("/dynamic-content", dynamicContentRouter);
 
     return router;
 }

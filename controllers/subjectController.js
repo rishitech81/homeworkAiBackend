@@ -603,7 +603,7 @@ const updateNote = async (req, res) => {
             });
         } else {
             return res.status(staticStatusCode?.ok).json({
-                status: staticStatus?.TRUE,
+                status: staticStatus?.FALSE,
                 message: staticMessage?.NOTE_NOT_UPDATE
             });
         }

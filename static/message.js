@@ -123,4 +123,17 @@ module.exports = {
     "PROVIDE_NOTE_ID_OR_IDS": "Please provide either `id` or an array of `ids`.",
     "BOOK_MARK_UPDATE": "Bookmark update.",
     "BOOK_MARK_NOT_UPDATE": "Bookmark not update.",
+
+    //DYNAMIC CONTENT
+    "DYNAMIC_CONTENT_ADD": "Dynamic content added successfully.",
+    "DYNAMIC_CONTENT_NOT_ADD": "Dynamic content not added.",
+    "DYNAMIC_CONTENTS_ARE_FOUND": "Dynamic contents are found successfully.",
+    "DYNAMIC_CONTENTS_ARE_NOT_FOUND": "Dynamic contents are not found.",
+    "DYNAMIC_CONTENT_FOUND": "Dynamic content found successfully.",
+    "DYNAMIC_CONTENT_NOT_FOUND": "Dynamic content not found.",
+    "DYNAMIC_CONTENT_UPDATE": "Dynamic content update successfully.",
+    "DYNAMIC_CONTENT_NOT_UPDATE": "Dynamic content not update.",
+    "DYNAMIC_CONTENT_DELETE": "Dynamic content delete successfully.",
+    "DYNAMIC_CONTENT_NOT_DELETE": "Dynamic content not delete.",
+    "PROVIDE_CONTENT_ID_OR_IDS": "Please provide either `id` or an array of `ids`.",
 };
