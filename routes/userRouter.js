@@ -37,8 +37,9 @@ module.exports = () => {
     router.get("/download", jwtAuthentication?.jwtAuth, userController?.downloadUserDetails);
     router.get("/get-details", jwtAuthentication?.jwtAuth, userController?.getDetails);
     router.get("/details", jwtAuthentication?.jwtAuth, userController?.getUserDetails);
-    router.delete("/delete", userController?.deleteUser);
+    router.delete("/delete", jwtAuthentication?.jwtAuth, userController?.deleteUser);
 
+    router.get("/profile-completion", jwtAuthentication?.jwtAuth, userController?.getProfileCompletion);
     router.get("/count-users", jwtAuthentication?.jwtAuth, userController?.countUsersByDate);
     router.get("/dashboard/count", jwtAuthentication?.jwtAuth, userController?.countApi);
     return router;

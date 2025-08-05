@@ -20,6 +20,7 @@ module.exports = {
     "CONTACT_NO_NOT_EXIST": "This contact number is not exist.",
     "REGISTRATION_SUCCESS": "User registration successful.",
     "REGISTRATION_NOT_SUCCESS": "User registration not successful, please try again.",
+    "YOUR_PROFILE_IS_COMPLETE": "Your profile is complete",
 
     //USER LOGIN MESSAGE
     "WRONG_EMAIL_OR_PASSWORD": "Invalid credential.",
@@ -35,6 +36,8 @@ module.exports = {
     "PASSWORD_UPDATE": "Password update successful.",
     "PASSWORD_NOT_UPDATE": "Password not update.",
     "USER_NOT_ACTIVE": "User is not active.",
+    
+    "PROVIDE_USER_ID_OR_IDS": "Please provide either `id` or an array of `ids`.",
 
     "OTP_SEND": "OTP send successfully.",
     "OTP_NOT_SEND": "OTP not send.",

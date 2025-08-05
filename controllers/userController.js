@@ -2110,38 +2110,95 @@ const getDetails = async (req, res) => {
 //For admin & user
 const deleteUser = async (req, res) => {
     try {
-        const email = req?.body?.email;
-        const user = await User.findOne({ "where": { "email": email } });
-        if (!user) {
-            return res.status(staticStatusCode?.ok)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.USER_NOT_FOUND
-                });
-        } else {
-            const deleted = await User.destroy({ "where": { "id": user?.id } });
-            if (deleted > 0) {
-                return res.status(staticStatusCode?.ok)
-                    .json({
-                        "status": staticStatus?.TRUE,
-                        "message": staticMessage?.DELETE_SUCCESS
+        if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
+            if (req?.user?.userType === staticUser?.ADMIN) {
+                const { id, ids } = req?.body;
+                let deleteCount = 0;
+
+                if (id || (Array.isArray(ids) && ids.length > 0)) {
+
+                    const user = await User.findOne({ where: { id: id || ids[0] } }); // Simplified check
+                    if (!user) {
+                        return res.status(staticStatusCode.ok).json({
+                            status: staticStatus.FALSE,
+                            message: staticMessage.USER_NOT_FOUND,
+                        });
+                    }
+
+                    [deleteCount] = await User.update(
+                        {
+                            isActive: staticStatus.FALSE,
+                            updatedAt: moment().format("YYYY-MM-DD HH:mm:ss"),
+                        },
+                        {
+                            where: {
+                                id: id ? id : ids,
+                            },
+                        }
+                    );
+
+                    if (deleteCount > 0) {
+                        return res.status(staticStatusCode.ok).json({
+                            status: staticStatus.TRUE,
+                            message: `${deleteCount} ${staticMessage.DELETE_SUCCESS}`,
+                        });
+                    } else {
+                        return res.status(staticStatusCode.ok).json({
+                            status: staticStatus.FALSE,
+                            message: staticMessage.DELETE_NOT_SUCCESS,
+                        });
+                    }
+                } else {
+                    return res.status(staticStatusCode.badRequest).json({
+                        status: staticStatus.FALSE,
+                        message: staticMessage.PROVIDE_USER_ID_OR_IDS,
                     });
+                }
             } else {
-                return res.status(staticStatusCode?.ok)
-                    .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.DELETE_NOT_SUCCESS
+                const id = req?.user?.id;
+
+                const user = await User.findOne({ where: { id } });
+                if (!user) {
+                    return res.status(staticStatusCode.ok).json({
+                        status: staticStatus.FALSE,
+                        message: staticMessage.USER_NOT_FOUND,
                     });
+                }
+
+                const [deleted] = await User.update(
+                    {
+                        isActive: staticStatus.FALSE,
+                        updatedAt: moment().format("YYYY-MM-DD HH:mm:ss"),
+                    },
+                    { where: { id } }
+                );
+
+                if (deleted > 0) {
+                    return res.status(staticStatusCode.ok).json({
+                        status: staticStatus.TRUE,
+                        message: staticMessage.DELETE_SUCCESS,
+                    });
+                } else {
+                    return res.status(staticStatusCode.ok).json({
+                        status: staticStatus.FALSE,
+                        message: staticMessage.DELETE_NOT_SUCCESS,
+                    });
+                }
             }
+        } else {
+            return res.status(staticStatusCode.unauthorized).json({
+                status: staticStatus.FALSE,
+                message: staticMessage.UNAUTHORIZED,
+            });
         }
     } catch (error) {
-        return res.status(staticStatusCode?.InternalServerError)
-            .json({
-                "status": staticStatus?.FALSE,
-                "message": `${error}`
-            });
+        return res.status(staticStatusCode.InternalServerError).json({
+            status: staticStatus.FALSE,
+            message: `${error}`,
+        });
     }
 };
+
 
 const updateProfilePic = async (req, res) => {
     try {
@@ -2321,6 +2378,57 @@ const countApi = async (req, res) => {
     }
 };
 
+const getProfileCompletion = async (req, res) => {
+    try {
+        if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
+            let id = "";
+            if (req?.user?.userType === staticUser?.ADMIN) {
+                id = req?.query?.id;
+            } else {
+                id = req?.user?.id;
+            }
+            const user = await User.findOne({ "where": { "id": id } });
+            if (!user) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "message": staticMessage?.USER_NOT_FOUND
+                    });
+            } else {
+                const totalFields = 8;
+                let filledFields = 0;
+
+                if (user?.name) filledFields++;
+                if (user?.email) filledFields++;
+                if (user?.contactNumber) filledFields++;
+                if (user?.profilePic) filledFields++;
+                if (user?.address) filledFields++;
+                if (user?.state) filledFields++;
+                if (user?.grade) filledFields++;
+                if (user?.verifyOtp === true) filledFields++;
+
+                const percentage = Math.round((filledFields / totalFields) * 100);
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.TRUE,
+                        "message": `${staticMessage?.YOUR_PROFILE_IS_COMPLETE} ${percentage}%`
+                    });
+            }
+        } else {
+            return res.status(staticStatusCode?.unauthorized)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.UNAUTHORIZED
+                });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "message": `${error}`
+            });
+    }
+};
 
 
 module.exports = {
@@ -2348,5 +2456,6 @@ module.exports = {
     deleteUser,
     updateProfilePic,
     countUsersByDate,
-    countApi
+    countApi,
+    getProfileCompletion
 };
