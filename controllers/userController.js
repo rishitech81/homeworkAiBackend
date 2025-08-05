@@ -1718,20 +1718,20 @@ const refreshLogin = async (req, res) => {
         const token = req?.body?.token;
         const checkToken = jwt.verify(token, envRefreshToken);
         if (!checkToken) {
-            return res.status(staticStatusCode?.badRequest)
+            return res.status(staticStatusCode?.unauthorized)
                 .json({
                     "status": staticStatus?.FALSE,
                     "isRefreshLogin": staticStatus?.TRUE,
-                    "message": staticMessage?.INVALID_USER
+                    "message": staticMessage?.SESSION_EXPIRED
                 });
         } else {
             const tokenDetails = await UserToken.findOne({ "where": { "refreshToken": token } });
             if (!tokenDetails) {
-                return res.status(staticStatusCode?.badRequest)
+                return res.status(staticStatusCode?.unauthorized)
                     .json({
                         "status": staticStatus?.FALSE,
                         "isRefreshLogin": staticStatus?.TRUE,
-                        "message": staticMessage?.INVALID_USER
+                        "message": staticMessage?.SESSION_EXPIRED
                     });
             } else {
                 const findUser = await User.findOne({
@@ -1739,11 +1739,11 @@ const refreshLogin = async (req, res) => {
                     "attributes": { "exclude": ["password"] }
                 });
                 if (!findUser) {
-                    return res.status(staticStatusCode?.dataNotFound)
+                    return res.status(staticStatusCode?.unauthorized)
                         .json({
                             "status": staticStatus?.FALSE,
                             "isRefreshLogin": staticStatus?.TRUE,
-                            "message": staticMessage?.INVALID_USER
+                            "message": staticMessage?.SESSION_EXPIRED
                         });
                 } else {
                     const payload = {

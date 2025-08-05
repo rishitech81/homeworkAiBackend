@@ -67,9 +67,14 @@ const getAll = async (req, res) => {
     try {
         if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
             const type = req?.query?.type;
-
+            let whereClause = {};
+            if (type) {
+                whereClause = { "type": type }
+            } else {
+                whereClause
+            }
             const contentData = await DynamicContent.findAll({
-                "where": { "type": type },
+                "where": whereClause,
                 "order": [["createdAt", "DESC"]]
             });
 

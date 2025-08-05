@@ -9,7 +9,8 @@ const dynamicContentData = sequelize.define("dynamicContentData", {
     },
     "type": {
         "type": DataTypes.STRING,
-        "allowNull": false
+        "allowNull": false,
+        "enum":["intro","faq","terms_of_use","help_and_support","privacy_policy"]
     },
     "title": {
         "type": DataTypes.STRING,
