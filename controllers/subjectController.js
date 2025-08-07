@@ -1,4 +1,4 @@
-const { Op, Sequelize } = require("sequelize");
+const { Op, Sequelize, fn, col, where } = require("sequelize");
 const moment = require("moment");
 const crypto = require("crypto");
 const fs = require('fs');
@@ -22,7 +22,7 @@ const create = async (req, res) => {
             const subjectId = crypto.randomBytes(6).toString("hex");
             const subjectData = {
                 "id": subjectId,
-                "subject": req?.body?.subject?.toLowerCase(),
+                "subject": req?.body?.subject,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
             const existSubject = await Subject.findOne({ "where": { "subject": subjectData?.subject } });
@@ -121,8 +121,8 @@ const addSubject = async (req, res) => {
             const subjectData = {
                 "id": subjectId,
                 "userId": req?.user?.id,
-                "subject": req?.body?.subject?.toLowerCase(),
-                "chapterName": req?.body?.chapterName?.toLowerCase(),
+                "subject": req?.body?.subject,
+                "chapterName": req?.body?.chapterName,
                 "subjectImage": req?.body.subjectImage,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
@@ -144,7 +144,15 @@ const addSubject = async (req, res) => {
             // console.log(serverUrl)
             subjectData.subjectImage = serverUrl;
 
-            const existChapter = await UserSubject.findOne({ "where": { "subject": subjectData?.subject, "userId": req?.user?.id, "chapterName": subjectData?.chapterName } });
+            const existChapter = await UserSubject.findOne({
+                where: {
+                    userId: req.user.id,
+                    [Op.and]: [
+                        Sequelize.where(fn('LOWER', col('subject')), req.body.subject.toLowerCase()),
+                        Sequelize.where(fn('LOWER', col('chapterName')), req.body.chapterName.toLowerCase())
+                    ]
+                }
+            });
             if (existChapter) {
                 return res.status(staticStatusCode?.ok)
                     .json({
@@ -175,6 +183,7 @@ const addSubject = async (req, res) => {
                 });
         }
     } catch (error) {
+        console.error("Error in addSubject:", error);
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
@@ -187,10 +196,17 @@ const addChapter = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.USER) {
             const chapterData = {
-                "subject": req?.body?.subject?.toLowerCase(),
-                "chapterName": req?.body?.chapterName?.toLowerCase()
+                "subject": req?.body?.subject,
+                "chapterName": req?.body?.chapterName
             };
-            const existSubject = await UserSubject.findOne({ "where": { "subject": chapterData?.subject, "userId": req?.user?.id } });
+            const existSubject = await UserSubject.findOne({
+                where: {
+                    userId: req.user.id,
+                    [Op.and]: [
+                        Sequelize.where(fn('LOWER', col('subject')), req.body.subject.toLowerCase())
+                    ]
+                }
+            });
             if (!existSubject) {
                 return res.status(staticStatusCode?.ok)
                     .json({
@@ -198,7 +214,15 @@ const addChapter = async (req, res) => {
                         "message": staticMessage?.SUBJECT_NOT_EXIST
                     });
             } else {
-                const existChapter = await UserSubject.findOne({ "where": { "subject": chapterData?.subject, "userId": req?.user?.id, "chapterName": chapterData?.chapterName } });
+                const existChapter = await UserSubject.findOne({
+                    where: {
+                        userId: req.user.id,
+                        [Op.and]: [
+                        Sequelize.where(fn('LOWER', col('subject')), req.body.subject.toLowerCase()),
+                        Sequelize.where(fn('LOWER', col('chapterName')), req.body.chapterName.toLowerCase())
+                    ]
+                    }
+                });
                 if (existChapter) {
                     return res.status(staticStatusCode?.ok)
                         .json({
@@ -211,7 +235,7 @@ const addChapter = async (req, res) => {
                         "id": subjectId,
                         "userId": req?.user?.id,
                         "subject": existSubject?.subject,
-                        "chapterName": req?.body?.chapterName?.toLowerCase(),
+                        "chapterName": req?.body?.chapterName,
                         "subjectImage": existSubject?.subjectImage,
                         "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
                     };
