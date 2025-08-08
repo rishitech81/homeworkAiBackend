@@ -27,11 +27,21 @@ const create = async (req, res) => {
                 "description": req?.body?.description,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
-            if (req.file) {
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                const attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-                contentData.dynamicImage = attachedFileModifiedPath;
+            const files = req.files;
+            if (files) {
+                if (files.lightImage) {
+                    const image = `${files.lightImage[0].destination}/${files.lightImage[0].filename}`;
+                    const imageParts = image.split('/');
+                    const imageModifiedPath = `${envImageUrl}${imageParts.slice(1).join('/')}`;
+                    contentData.lightImage = imageModifiedPath;
+                }
+
+                if (files.darkImage) {
+                    const image = `${files.darkImage[0].destination}/${files.darkImage[0].filename}`;
+                    const imageParts = image.split('/');
+                    const imageModifiedPath = `${envImageUrl}${imageParts.slice(1).join('/')}`;
+                    contentData.darkImage = imageModifiedPath;
+                }
             }
             const addContent = await DynamicContent.create(contentData);
             if (addContent && Object?.keys(addContent)?.length > staticStatus?.ZERO) {
@@ -65,7 +75,7 @@ const create = async (req, res) => {
 
 const getAll = async (req, res) => {
     try {
-        if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
+        // if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
             const type = req?.query?.type;
             let whereClause = {};
             if (type) {
@@ -91,12 +101,12 @@ const getAll = async (req, res) => {
                     "message": staticMessage?.DYNAMIC_CONTENTS_ARE_NOT_FOUND
                 });
             }
-        } else {
-            return res.status(staticStatusCode?.unauthorized).json({
-                "status": staticStatus?.FALSE,
-                "message": staticMessage?.UNAUTHORIZED
-            });
-        }
+        // } else {
+        //     return res.status(staticStatusCode?.unauthorized).json({
+        //         "status": staticStatus?.FALSE,
+        //         "message": staticMessage?.UNAUTHORIZED
+        //     });
+        // }
     } catch (error) {
         return res.status(staticStatusCode?.InternalServerError).json({
             "status": staticStatus?.FALSE,
@@ -107,7 +117,7 @@ const getAll = async (req, res) => {
 
 const getDynamicContent = async (req, res) => {
     try {
-        if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
+        // if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
             const id = req?.params?.id;
 
             const dynamicContentData = await DynamicContent.findOne({
@@ -127,13 +137,13 @@ const getDynamicContent = async (req, res) => {
                         "message": staticMessage?.DYNAMIC_CONTENT_NOT_FOUND
                     });
             }
-        } else {
-            return res.status(staticStatusCode?.unauthorized)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.UNAUTHORIZED
-                });
-        }
+        // } else {
+        //     return res.status(staticStatusCode?.unauthorized)
+        //         .json({
+        //             "status": staticStatus?.FALSE,
+        //             "message": staticMessage?.UNAUTHORIZED
+        //         });
+        // }
     } catch (error) {
         return res.status(staticStatusCode?.InternalServerError)
             .json({
@@ -160,11 +170,21 @@ const updateDynamicContent = async (req, res) => {
             "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
         };
 
-        if (req.file) {
-            const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-            const attachedFileParts = attachedFileUrl.split("/");
-            const attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-            contentData.dynamicImage = attachedFileModifiedPath;
+        const files = req.files;
+        if (files) {
+            if (files.lightImage) {
+                const image = `${files.lightImage[0].destination}/${files.lightImage[0].filename}`;
+                const imageParts = image.split('/');
+                const imageModifiedPath = `${envImageUrl}${imageParts.slice(1).join('/')}`;
+                contentData.lightImage = imageModifiedPath;
+            }
+
+            if (files.darkImage) {
+                const image = `${files.darkImage[0].destination}/${files.darkImage[0].filename}`;
+                const imageParts = image.split('/');
+                const imageModifiedPath = `${envImageUrl}${imageParts.slice(1).join('/')}`;
+                contentData.darkImage = imageModifiedPath;
+            }
         }
         const dynamicContentData = await DynamicContent.findOne({ "where": { id } });
         if (!dynamicContentData) {

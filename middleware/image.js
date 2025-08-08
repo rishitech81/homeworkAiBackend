@@ -25,7 +25,10 @@ const storage = multer.diskStorage({
         } else if (file.fieldname === "profilePic") {
             cb(null, profilePic);
         }
-        else if (file.fieldname === "dynamicImage") {
+        else if (file.fieldname === "lightImage") {
+            cb(null, dynamicImage);
+        }
+        else if (file.fieldname === "darkImage") {
             cb(null, dynamicImage);
         }
         else {
@@ -51,7 +54,12 @@ const upload = multer({
                 return cb(new Error("only allow png, jpg, jpeg format"), false);
             }
         }
-        else if (file.fieldname === "dynamicImage") {
+        else if (file.fieldname === "lightImage") {
+            if (!file.originalname.match(/\.(png|jpg|jpeg)$/)) {
+                return cb(new Error("only allow png, jpg, jpeg format"), false);
+            }
+        }
+        else if (file.fieldname === "darkImage") {
             if (!file.originalname.match(/\.(png|jpg|jpeg)$/)) {
                 return cb(new Error("only allow png, jpg, jpeg format"), false);
             }
@@ -62,5 +70,8 @@ const upload = multer({
 
 const attachedFileData = upload.single("attachedFile");
 const profilePicData = upload.single("profilePic");
-const dynamicImageData = upload.single("dynamicImage");
-module.exports = { attachedFileData, profilePicData , dynamicImageData };
+const dynamicImageData = upload.fields([
+    { name: "lightImage", maxCount: 1 },
+    { name: "darkImage", maxCount: 1 }
+]);
+module.exports = { attachedFileData, profilePicData, dynamicImageData };

@@ -20,8 +20,12 @@ const dynamicContentData = sequelize.define("dynamicContentData", {
         "type": DataTypes.TEXT("long"),
         "allowNull": true,
     },
-    "dynamicImage": {
-        "type": DataTypes.TEXT("long"),
+    "lightImage": {
+        "type": DataTypes.STRING,
+        "allowNull": true,
+    },
+    "darkImage": {
+        "type": DataTypes.STRING,
         "allowNull": true,
     },
     // "file": {
