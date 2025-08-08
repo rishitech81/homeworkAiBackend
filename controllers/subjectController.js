@@ -68,7 +68,7 @@ const getAll = async (req, res) => {
     try {
         if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
             const { page, limit, search } = req.query;
-            const offset = (page - 1) * limit;
+
 
             const whereSubject = {};
 
@@ -78,21 +78,27 @@ const getAll = async (req, res) => {
                 ];
             }
 
-            const subjectData = await Subject.findAndCountAll({
-                "where": whereSubject,
-                "offset": parseInt(offset),
-                "limit": parseInt(limit),
-                "order": [["createdAt", "DESC"]]
-            });
+            let queryOptions = {
+                where: whereSubject,
+                order: [["createdAt", "DESC"]]
+            };
+
+            if (page && limit) {
+                const offset = (page - 1) * limit;
+                queryOptions.offset = parseInt(offset);
+                queryOptions.limit = parseInt(limit);
+            }
+
+            const subjectData = await Subject.findAndCountAll(queryOptions);
 
             if (subjectData?.count > 0) {
-                return res.status(staticStatusCode?.ok)
+                return res.status(staticStatusCode.ok)
                     .json({
-                        "status": staticStatus?.TRUE,
-                        "message": staticMessage?.SUBJECTS_FOUND,
-                        "page": parseInt(page),
-                        "totalRows": subjectData?.count,
-                        "rows": subjectData?.rows
+                        status: staticStatus.TRUE,
+                        message: staticMessage.SUBJECTS_FOUND,
+                        page: page ? parseInt(page) : null,
+                        totalRows: subjectData.count,
+                        rows: subjectData.rows
                     });
             } else {
                 return res.status(staticStatusCode?.ok).json({
@@ -218,9 +224,9 @@ const addChapter = async (req, res) => {
                     where: {
                         userId: req.user.id,
                         [Op.and]: [
-                        Sequelize.where(fn('LOWER', col('subject')), req.body.subject.toLowerCase()),
-                        Sequelize.where(fn('LOWER', col('chapterName')), req.body.chapterName.toLowerCase())
-                    ]
+                            Sequelize.where(fn('LOWER', col('subject')), req.body.subject.toLowerCase()),
+                            Sequelize.where(fn('LOWER', col('chapterName')), req.body.chapterName.toLowerCase())
+                        ]
                     }
                 });
                 if (existChapter) {
