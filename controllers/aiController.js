@@ -430,12 +430,42 @@ const generate = async (req, res) => {
                 message: staticMessage?.UNAUTHORIZED
             });
         }
-
-        const userId = req.user.id;
-        const question = req.body?.question || "";
+        const userId = req?.user?.id;
+        const question = req?.body?.question || "";
         let answer = "";
         let attachedFileModifiedPath = null;
-        let type = req.body?.type?.toLowerCase();
+        let type = req?.body?.type?.toLowerCase();
+
+        const subscriptionUsed = await User.findOne({
+            "where": {
+                "id": userId,
+                "useSubscription": false
+            }
+        });
+        if (subscriptionUsed?.useSubscription === false) {
+            const startOfToday = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
+            const endOfToday = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
+
+            const todayChatsCountData = await ChatHistory.findAll({
+                "where": {
+                    "userId": userId,
+                    "createdAt": {
+                        [Op.between]: [startOfToday, endOfToday],
+                    }
+                }
+            });
+            let countData = 0;
+            todayChatsCountData.forEach(elem => {
+                countData += parseInt(elem.todayChatsCount);
+            });
+        
+            if (countData >= 10) {  //(Per day chat limit 10 if user not purchase any subscription)
+                return res.status(staticStatusCode?.ok).json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.CHAT_LIMIT
+                });
+            }
+        }
 
         if (type === "diagramgenerator") {
             if (req.file) {
@@ -659,7 +689,17 @@ const generate = async (req, res) => {
                 "userId": userId,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             });
-
+            const updateChatHistory = await ChatHistory.update(
+                {
+                    "todayChatsCount": 1,
+                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                },
+                {
+                    "where": {
+                        "id": createChatHistory?.id,
+                        "userId": userId
+                    }
+                });
             const createChatData = await ChatData.create({
                 "id": crypto.randomBytes(6).toString("hex"),
                 "userId": userId,
@@ -691,10 +731,12 @@ const generate = async (req, res) => {
             await continueChat(req, res, chatId, userId, question, answer, attachedFileModifiedPath);
         }
     } catch (error) {
-        return res.status(staticStatusCode?.InternalServerError).json({
-            "status": staticStatus?.FALSE,
-            "message": `${error}`
-        });
+        console.log(error)
+        return res.status(staticStatusCode?.InternalServerError)
+            .json({
+                "status": staticStatus?.FALSE,
+                "message": `${error}`
+            });
     }
 };
 
@@ -765,46 +807,18 @@ const continueChat = async (req, res, chatId, userId, question, answer, attached
                     "message": staticMessage?.CHAT_NOT_FOUND
                 });
         } else {
-            // const subscriptionUsed = await User.findOne({
-            //     "where": {
-            //         "id": userId,
-            //         "useSubscription": false
-            //     }
-            // });
-            // if (subscriptionUsed?.useSubscription === false) {
-            //     const startOfToday = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
-            //     const endOfToday = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
-
-            //     const todayChatsCountData = await ChatHistory.findAll({
-            //         "where": {
-            //             "userId": userId,
-            //             "createdAt": {
-            //                 [Op.between]: [startOfToday, endOfToday],
-            //             }
-            //         }
-            //     });
-            //     let countData = 0;
-            //     todayChatsCountData.forEach(elem => {
-            //         countData += elem.todayChatsCount;
-            //     });
-            //     if (countData >= 10) {  //(Per day chat limit 10 if user not purchase any subscription)
-            //         return res.status(staticStatusCode?.ok).json({
-            //             "status": staticStatus?.FALSE,
-            //             "message": staticMessage?.CHAT_LIMIT
-            //         });
-            //     }
-            // }
-            // const updateChatHistory = await ChatHistory.update(
-            //     {
-            //         "todayChatsCount": (parseInt(chat?.todayChatsCount) + 1),
-            //         "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
-            //     },
-            //     {
-            //         "where": {
-            //             "id": chatId,
-            //             "userId": userId
-            //         }
-            //     });
+            
+            const updateChatHistory = await ChatHistory.update(
+                {
+                    "todayChatsCount": (parseInt(chat?.todayChatsCount) + 1),
+                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                },
+                {
+                    "where": {
+                        "id": chatId,
+                        "userId": userId
+                    }
+                });
             const createChatData = await ChatData.create({
                 "id": crypto.randomBytes(6).toString("hex"),
                 "userId": userId,
