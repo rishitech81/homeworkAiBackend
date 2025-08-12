@@ -82,6 +82,8 @@ const create = async (req, res) => {
                 "expireDate": expireDate.format("YYYY-MM-DD HH:mm:ss"),
                 "durationInDays": durationInDays,
                 "status": subscriptionStatus,
+                "tokensBalance": existSubscription?.tokensBalance || 0,
+                "storage": existSubscription?.storage || null,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
 
@@ -153,7 +155,7 @@ const getPurchaseSubscription = async (req, res) => {
                         {
                             "model": Subscription,
                             "as": "Subscription",
-                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features"]
+                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features", "tokensBalance", "storage"]
                         }
                     ],
                     "offset": parseInt(offset),
@@ -181,7 +183,7 @@ const getPurchaseSubscription = async (req, res) => {
                         {
                             "model": Subscription,
                             "as": "Subscription",
-                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features"]
+                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features", "tokensBalance", "storage"]
                         }
                     ]
                 });
@@ -213,7 +215,39 @@ const getPurchaseSubscription = async (req, res) => {
     }
 };
 
+const getCoins = async (req, res) => {
+    try {
+        if (req?.user && req?.user?.userType === staticUser?.USER) {
+            let userId = req?.user?.id;
+            let userSubscriptionData = await UserSubscription.findOne({
+                "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
+            });
+            if (userSubscriptionData) {
+                return res.status(staticStatusCode?.ok).json({
+                    "status": staticStatus?.TRUE,
+                    "data": {"coins":userSubscriptionData?.tokensBalance}
+                });
+            } else {
+                return res.status(staticStatusCode?.ok).json({
+                    "status": staticStatus?.FALSE,
+                    "data": {"coins":staticStatus?.ZERO}
+                });
+            }
+        } else {
+            return res.status(staticStatusCode?.unauthorized).json({
+                "status": staticStatus?.FALSE,
+                "message": staticMessage?.UNAUTHORIZED
+            });
+        }
+    } catch (error) {
+        return res.status(staticStatusCode?.InternalServerError).json({
+            "status": staticStatus?.FALSE,
+            "message": `${error}`
+        });
+    }
+};
 module.exports = {
     create,
-    getPurchaseSubscription
+    getPurchaseSubscription,
+    getCoins
 };

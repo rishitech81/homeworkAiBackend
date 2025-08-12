@@ -68,8 +68,10 @@ module.exports = {
     "SUBSCRIPTION_NOT_FOUND": "Subscription not found.",
     "SUBSCRIPTION_DELETE": "Subscription delete successfully.",
     "SUBSCRIPTION_NOT_DELETE": "Subscription not delete.",
+    "NOT_ENOUGH_TOKENS": "You have run out of tokens.",
 
     //USER SUBSCRIPTION
+    "NO_ACTIVE_SUBSCRIPTION": "You don't have any active subscription.",
     "SUBSCRIPTION_PURCHASE": "Subscription purchase successfully.",
     "SUBSCRIPTION_NOT_PURCHASE": "Subscription not purchase.",
     "FETCH_SUBSCRIPTION": "Fetched users purchase subscription successfully.",

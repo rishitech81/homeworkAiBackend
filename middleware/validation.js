@@ -105,6 +105,13 @@ const validateSubscription = async (data) => {
             "features": Joi.array()
                 .label("Features"),
 
+            "tokensBalance": Joi.number()
+                .label("Tokens Balance"),
+
+            "storage": Joi.string()
+                .trim()
+                .label("Storage"),
+
             "isActive": Joi.boolean()
                 .label("Is active"),
 
@@ -161,6 +168,13 @@ const validateUserSubscription = async (data) => {
             "durationInDays": Joi.number()
                 .required()
                 .label("Duration in Days"),
+
+            "tokensBalance": Joi.number()
+                .label("Tokens Balance"),
+
+            "storage": Joi.string()
+                .trim()
+                .label("Storage"),
 
             "status": Joi.string()
                 .trim()

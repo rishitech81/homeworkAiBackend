@@ -129,7 +129,7 @@ const addSubject = async (req, res) => {
                 "userId": req?.user?.id,
                 "subject": req?.body?.subject,
                 "chapterName": req?.body?.chapterName,
-                "subjectImage": req?.body.subjectImage,
+                "subjectImage": req?.body?.subjectImage,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
 

@@ -2,6 +2,7 @@ const { Op, fn, col, literal } = require("sequelize");
 const sequelize = require("../config/database");
 const crypto = require("crypto");
 const path = require("path");
+const axios = require("axios");
 const pdfParse = require("pdf-parse");
 const xlsx = require("xlsx");
 const officeParser = require("officeparser");
@@ -15,8 +16,9 @@ const staticMessage = require("../static/message");
 const staticStatus = require("../static/status");
 const staticStatusCode = require("../static/statusCode");
 const staticUser = require("../static/user");
+const staticFrequency = require("../static/frequency");
 
-const { User, ChatHistory, UserSubject, ChatData, SaveChat } = require("../models/indexModel");
+const { User, ChatHistory, UserSubject, ChatData, SaveChat, UserSubscription } = require("../models/indexModel");
 
 const env = require("dotenv");
 env.config();
@@ -458,7 +460,7 @@ const generate = async (req, res) => {
             todayChatsCountData.forEach(elem => {
                 countData += parseInt(elem.todayChatsCount);
             });
-        
+
             if (countData >= 10) {  //(Per day chat limit 10 if user not purchase any subscription)
                 return res.status(staticStatusCode?.ok).json({
                     "status": staticStatus?.FALSE,
@@ -466,6 +468,29 @@ const generate = async (req, res) => {
                 });
             }
         }
+
+        const subscription = await UserSubscription.findOne({
+            "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
+        });
+
+        if (!subscription) {
+            return res.status(staticStatusCode?.ok)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.NO_ACTIVE_SUBSCRIPTION
+                });
+        }
+
+        // Check tokens
+        if (subscription.tokensBalance <= 0) {
+            return res.status(staticStatusCode?.ok)
+                .json({
+                    "status": staticStatus?.FALSE,
+                    "message": staticMessage?.NOT_ENOUGH_TOKENS
+                });
+        }
+
+
 
         if (type === "diagramgenerator") {
             if (req.file) {
@@ -700,6 +725,23 @@ const generate = async (req, res) => {
                         "userId": userId
                     }
                 });
+
+            // Calculate storage usage
+            let fileSizeBytes = req.file ? req.file.size : 0;
+            let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
+            let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+
+            // Update storage
+            let currentStorageMB = parseFloat(subscription?.storage); // If stored as just number
+            let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+
+            await UserSubscription.update(
+                {
+                    "storage": newStorageMB.toFixed(2),
+                    "tokensBalance": subscription?.tokensBalance - 1
+                },
+                { "where": { "id": subscription?.id } }
+            );
             const createChatData = await ChatData.create({
                 "id": crypto.randomBytes(6).toString("hex"),
                 "userId": userId,
@@ -807,7 +849,7 @@ const continueChat = async (req, res, chatId, userId, question, answer, attached
                     "message": staticMessage?.CHAT_NOT_FOUND
                 });
         } else {
-            
+
             const updateChatHistory = await ChatHistory.update(
                 {
                     "todayChatsCount": (parseInt(chat?.todayChatsCount) + 1),
@@ -1062,6 +1104,25 @@ const generateImage = async (req, res) => {
                         "message": "Subject is required."
                     });
             } else {
+                const subscription = await UserSubscription.findOne({
+                    "where": { "userId": req?.user?.id, "status": staticFrequency?.ACTIVE }
+                });
+                if (!subscription) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "message": staticMessage?.NO_ACTIVE_SUBSCRIPTION
+                        });
+                }
+
+                // Check tokens
+                if (subscription.tokensBalance <= 0) {
+                    return res.status(staticStatusCode?.ok)
+                        .json({
+                            "status": staticStatus?.FALSE,
+                            "message": staticMessage?.NOT_ENOUGH_TOKENS
+                        });
+                }
                 const prompt = `An educational, visually engaging image representing the subject of ${subject}, with classroom-themed elements.`;
 
                 const imageUrls = [];
@@ -1078,6 +1139,23 @@ const generateImage = async (req, res) => {
                 }
 
                 if (imageUrls?.length > staticStatus?.ZERO) {
+                    let usedStorageMB = 0;
+                    for (let url of imageUrls) {
+                        const response = await axios.head(url);
+                        let sizeBytes = parseInt(response.headers['content-length'] || "0", 10);
+                        usedStorageMB += sizeBytes / (1024 * 1024); // fetch actual Content-Length
+                    }
+
+                    let currentStorageMB = parseFloat(subscription?.storage);
+                    let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+
+                    await UserSubscription.update(
+                        {
+                            "storage": newStorageMB.toFixed(2),
+                            "tokensBalance": subscription?.tokensBalance - 1
+                        },
+                        { "where": { "id": subscription?.id } }
+                    );
                     return res.status(staticStatusCode?.ok)
                         .json({
                             "status": staticStatus?.TRUE,

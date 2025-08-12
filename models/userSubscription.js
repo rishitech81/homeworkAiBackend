@@ -28,6 +28,15 @@ const userSubscription = sequelize.define("UserSubscription", {
         "type": DataTypes.INTEGER,
         "allowNull": true
     },
+    "tokensBalance": {
+        "type": DataTypes.INTEGER,
+        "allowNull": true,
+        "defaultValue": 0
+    },
+    "storage": {
+        "type": DataTypes.STRING,
+        "allowNull": true,
+    },
     "status": {
         "type": DataTypes.STRING,
         "allowNull": true,

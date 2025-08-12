@@ -8,5 +8,6 @@ const userSubscriptionController = require("../controllers/userSubscriptionContr
 module.exports = () => {
     router.post("/purchase", jwtAuthentication?.jwtAuth, userSubscriptionController?.create);
     router.get("/get-purchase-subscription", jwtAuthentication?.jwtAuth, userSubscriptionController?.getPurchaseSubscription);
+    router.get("/get-coins", jwtAuthentication?.jwtAuth, userSubscriptionController?.getCoins);
     return router;
 }

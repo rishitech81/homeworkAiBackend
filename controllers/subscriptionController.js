@@ -25,6 +25,8 @@ const create = async (req, res) => {
                 "frequency": req?.body?.frequency?.toLowerCase(),
                 "currency": req?.body?.currency,
                 "features": req?.body?.features,
+                "tokensBalance": req?.body?.tokensBalance,
+                "storage": req?.body?.storage,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
 
@@ -88,7 +90,9 @@ const getAll = async (req, res) => {
                 whereSubscription[Op.or] = [
                     { "title": { [Op.like]: `%${search}%` } },
                     { "price": { [Op.like]: `%${search}%` } },
-                    { "frequency": { [Op.like]: `%${search}%` } }
+                    { "frequency": { [Op.like]: `%${search}%` } },
+                    { "tokensBalance": { [Op.like]: `%${search}%` } },
+                    { "storage": { [Op.like]: `%${search}%` } }
                 ];
             }
             if (req?.user?.userType === staticUser?.ADMIN) {
@@ -178,6 +182,8 @@ const update = async (req, res) => {
                 "currency": req?.body?.currency,
                 "features": req?.body?.features,
                 "isActive": req?.body?.isActive,
+                "tokensBalance": req?.body?.tokensBalance,
+                "storage": req?.body?.storage,
                 "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
 
