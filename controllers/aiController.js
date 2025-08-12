@@ -468,29 +468,29 @@ const generate = async (req, res) => {
                 });
             }
         }
+        let subscription;
+        if (subscriptionUsed?.useSubscription === true) {
+            subscription = await UserSubscription.findOne({
+                "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
+            });
 
-        const subscription = await UserSubscription.findOne({
-            "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
-        });
+            if (!subscription) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "message": staticMessage?.NO_ACTIVE_SUBSCRIPTION
+                    });
+            }
 
-        if (!subscription) {
-            return res.status(staticStatusCode?.ok)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.NO_ACTIVE_SUBSCRIPTION
-                });
+            // Check tokens
+            if (subscription.tokensBalance <= 0) {
+                return res.status(staticStatusCode?.ok)
+                    .json({
+                        "status": staticStatus?.FALSE,
+                        "message": staticMessage?.NOT_ENOUGH_TOKENS
+                    });
+            }
         }
-
-        // Check tokens
-        if (subscription.tokensBalance <= 0) {
-            return res.status(staticStatusCode?.ok)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.NOT_ENOUGH_TOKENS
-                });
-        }
-
-
 
         if (type === "diagramgenerator") {
             if (req.file) {
@@ -771,9 +771,23 @@ const generate = async (req, res) => {
             }
         } else {
             await continueChat(req, res, chatId, userId, question, answer, attachedFileModifiedPath);
+            let fileSizeBytes = req.file ? req.file.size : 0;
+            let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
+            let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+
+            // Update storage
+            let currentStorageMB = parseFloat(subscription?.storage); // If stored as just number
+            let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+
+            await UserSubscription.update(
+                {
+                    "storage": newStorageMB.toFixed(2),
+                    "tokensBalance": subscription?.tokensBalance - 1
+                },
+                { "where": { "id": subscription?.id } }
+            );
         }
     } catch (error) {
-        console.log(error)
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
@@ -849,7 +863,6 @@ const continueChat = async (req, res, chatId, userId, question, answer, attached
                     "message": staticMessage?.CHAT_NOT_FOUND
                 });
         } else {
-
             const updateChatHistory = await ChatHistory.update(
                 {
                     "todayChatsCount": (parseInt(chat?.todayChatsCount) + 1),
@@ -861,6 +874,7 @@ const continueChat = async (req, res, chatId, userId, question, answer, attached
                         "userId": userId
                     }
                 });
+
             const createChatData = await ChatData.create({
                 "id": crypto.randomBytes(6).toString("hex"),
                 "userId": userId,
