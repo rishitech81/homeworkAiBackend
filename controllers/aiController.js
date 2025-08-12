@@ -440,8 +440,7 @@ const generate = async (req, res) => {
 
         const subscriptionUsed = await User.findOne({
             "where": {
-                "id": userId,
-                "useSubscription": false
+                "id": userId
             }
         });
         if (subscriptionUsed?.useSubscription === false) {
@@ -468,9 +467,9 @@ const generate = async (req, res) => {
                 });
             }
         }
-        let subscription;
+
         if (subscriptionUsed?.useSubscription === true) {
-            subscription = await UserSubscription.findOne({
+            let subscription = await UserSubscription.findOne({
                 "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
             });
 
@@ -727,21 +726,27 @@ const generate = async (req, res) => {
                 });
 
             // Calculate storage usage
-            let fileSizeBytes = req.file ? req.file.size : 0;
-            let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
-            let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+            if (subscriptionUsed?.useSubscription === true) {
+                let subscription = await UserSubscription.findOne({
+                    "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
+                });
+                let fileSizeBytes = req.file ? req.file.size : 0;
+                let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
+                let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
 
-            // Update storage
-            let currentStorageMB = parseFloat(subscription?.storage); // If stored as just number
-            let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+                // Update storage
+                let currentStorageMB = parseFloat(subscription?.storage); // If stored as just number
+                let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
 
-            await UserSubscription.update(
-                {
-                    "storage": newStorageMB.toFixed(2),
-                    "tokensBalance": subscription?.tokensBalance - 1
-                },
-                { "where": { "id": subscription?.id } }
-            );
+                await UserSubscription.update(
+                    {
+                        "storage": newStorageMB.toFixed(2),
+                        "tokensBalance": subscription?.tokensBalance - 1
+                    },
+                    { "where": { "id": subscription?.id } }
+                );
+            }
+
             const createChatData = await ChatData.create({
                 "id": crypto.randomBytes(6).toString("hex"),
                 "userId": userId,
@@ -770,24 +775,31 @@ const generate = async (req, res) => {
                 });
             }
         } else {
+            if (subscriptionUsed?.useSubscription === true) {
+                let subscription = await UserSubscription.findOne({
+                    "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
+                });
+                let fileSizeBytes = req.file ? req.file.size : 0;
+                let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
+                let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+
+                // Update storage
+                let currentStorageMB = parseFloat(subscription?.storage); // If stored as just number
+                let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+
+                await UserSubscription.update(
+                    {
+                        "storage": newStorageMB.toFixed(2),
+                        "tokensBalance": subscription?.tokensBalance - 1
+                    },
+                    { "where": { "id": subscription?.id } }
+                );
+            }
             await continueChat(req, res, chatId, userId, question, answer, attachedFileModifiedPath);
-            let fileSizeBytes = req.file ? req.file.size : 0;
-            let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
-            let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
 
-            // Update storage
-            let currentStorageMB = parseFloat(subscription?.storage); // If stored as just number
-            let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
-
-            await UserSubscription.update(
-                {
-                    "storage": newStorageMB.toFixed(2),
-                    "tokensBalance": subscription?.tokensBalance - 1
-                },
-                { "where": { "id": subscription?.id } }
-            );
         }
     } catch (error) {
+        console.log(error)
         return res.status(staticStatusCode?.InternalServerError)
             .json({
                 "status": staticStatus?.FALSE,
