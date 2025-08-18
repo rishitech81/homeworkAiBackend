@@ -125,76 +125,87 @@ const addSubject = async (req, res) => {
         if (req?.user && req?.user?.userType === staticUser?.USER) {
             const subjectId = crypto.randomBytes(6).toString("hex");
             const subjectData = {
-                "id": subjectId,
-                "userId": req?.user?.id,
-                "subject": req?.body?.subject,
-                "chapterName": req?.body?.chapterName,
-                "subjectImage": req?.body?.subjectImage,
-                "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+                id: subjectId,
+                userId: req?.user?.id,
+                subject: req?.body?.subject,
+                chapterName: req?.body?.chapterName,
+                subjectImage: req?.body?.subjectImage,
+                createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
             };
 
-            const imageResponse = await axios.get(subjectData?.subjectImage, { responseType: 'stream' });
+            if (subjectData?.subjectImage) {
+                try {
+                    const imageResponse = await axios.get(subjectData.subjectImage, { responseType: 'stream' });
 
-            const fileName = `image_${uuidv4()}.png`;
-            const savePath = path.join(__dirname, '../images/subjectImages', fileName);
-            const fileStream = fs.createWriteStream(savePath);
+                    // Ensure directory exists
+                    const dirPath = path.join(__dirname, "../images/subjectImages");
+                    if (!fs.existsSync(dirPath)) {
+                        fs.mkdirSync(dirPath, { recursive: true });
+                    }
 
-            await new Promise((resolve, reject) => {
-                imageResponse.data.pipe(fileStream);
-                fileStream.on('finish', resolve);
-                fileStream.on('error', reject);
-            });
+                    const fileName = `image_${uuidv4()}.png`;
+                    const savePath = path.join(dirPath, fileName);
+                    const fileStream = fs.createWriteStream(savePath);
 
-            // Generate your server-accessible URL (update this based on your actual URL path)
-            const serverUrl = `${envImageUrl}images/subjectImages/${fileName}`;
-            // console.log(serverUrl)
-            subjectData.subjectImage = serverUrl;
+                    await new Promise((resolve, reject) => {
+                        imageResponse.data.pipe(fileStream);
+                        fileStream.on("finish", resolve);
+                        fileStream.on("error", reject);
+                    });
 
+                    // Server accessible URL
+                    subjectData.subjectImage = `${envImageUrl}images/subjectImages/${fileName}`;
+                } catch (err) {
+                    console.error("Image download failed:", err.message);
+                    return res.status(staticStatusCode?.ok).json({
+                        status: staticStatus?.FALSE,
+                        message: "Invalid subject image URL"
+                    });
+                }
+            }
+
+            // Case-insensitive check for existing subject + chapter
             const existChapter = await UserSubject.findOne({
                 where: {
                     userId: req.user.id,
                     [Op.and]: [
-                        Sequelize.where(fn('LOWER', col('subject')), req.body.subject.toLowerCase()),
-                        Sequelize.where(fn('LOWER', col('chapterName')), req.body.chapterName.toLowerCase())
+                        Sequelize.where(fn("LOWER", col("subject")), req.body.subject.toLowerCase()),
+                        Sequelize.where(fn("LOWER", col("chapterName")), req.body.chapterName.toLowerCase())
                     ]
                 }
             });
+
             if (existChapter) {
-                return res.status(staticStatusCode?.ok)
-                    .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.CHAPTER_EXIST
-                    });
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.FALSE,
+                    message: staticMessage?.CHAPTER_EXIST
+                });
+            }
+
+            const addSubject = await UserSubject.create(subjectData);
+            if (addSubject) {
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.TRUE,
+                    message: staticMessage?.SUBJECT_ADD
+                });
             } else {
-                const addSubject = await UserSubject.create(subjectData);
-                if (addSubject && Object?.keys(addSubject)?.length > staticStatus?.ZERO) {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.TRUE,
-                            "message": staticMessage?.SUBJECT_ADD
-                        });
-                } else {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.FALSE,
-                            "message": staticMessage?.SUBJECT_NOT_ADD
-                        });
-                }
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.FALSE,
+                    message: staticMessage?.SUBJECT_NOT_ADD
+                });
             }
         } else {
-            return res.status(staticStatusCode?.unauthorized)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.UNAUTHORIZED
-                });
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED
+            });
         }
     } catch (error) {
         console.error("Error in addSubject:", error);
-        return res.status(staticStatusCode?.InternalServerError)
-            .json({
-                "status": staticStatus?.FALSE,
-                "message": `${error}`
-            });
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: error.message || "Something went wrong"
+        });
     }
 };
 
