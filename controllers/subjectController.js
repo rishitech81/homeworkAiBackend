@@ -122,84 +122,88 @@ const getAll = async (req, res) => {
 
 const addSubject = async (req, res) => {
     try {
-        if (req?.user && req?.user?.userType === staticUser?.USER) {
-            const subjectId = crypto.randomBytes(6).toString("hex");
-            const subjectData = {
-                id: subjectId,
-                userId: req?.user?.id,
-                subject: req?.body?.subject,
-                chapterName: req?.body?.chapterName,
-                subjectImage: req?.body?.subjectImage,
-                createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
-            };
-
-            if (subjectData?.subjectImage) {
-                try {
-                    const imageResponse = await axios.get(subjectData.subjectImage, { responseType: 'stream' });
-
-                    // Ensure directory exists
-                    const dirPath = path.join(__dirname, "../images/subjectImages");
-                    if (!fs.existsSync(dirPath)) {
-                        fs.mkdirSync(dirPath, { recursive: true });
-                    }
-
-                    const fileName = `image_${uuidv4()}.png`;
-                    const savePath = path.join(dirPath, fileName);
-                    const fileStream = fs.createWriteStream(savePath);
-
-                    await new Promise((resolve, reject) => {
-                        imageResponse.data.pipe(fileStream);
-                        fileStream.on("finish", resolve);
-                        fileStream.on("error", reject);
-                    });
-
-                    // Server accessible URL
-                    subjectData.subjectImage = `${envImageUrl}images/subjectImages/${fileName}`;
-                } catch (err) {
-                    console.error("Image download failed:", err.message);
-                    return res.status(staticStatusCode?.ok).json({
-                        status: staticStatus?.FALSE,
-                        message: "Invalid subject image URL"
-                    });
-                }
-            }
-
-            // Case-insensitive check for existing subject + chapter
-            const existChapter = await UserSubject.findOne({
-                where: {
-                    userId: req.user.id,
-                    [Op.and]: [
-                        Sequelize.where(fn("LOWER", col("subject")), req.body.subject.toLowerCase()),
-                        Sequelize.where(fn("LOWER", col("chapterName")), req.body.chapterName.toLowerCase())
-                    ]
-                }
-            });
-
-            if (existChapter) {
-                return res.status(staticStatusCode?.ok).json({
-                    status: staticStatus?.FALSE,
-                    message: staticMessage?.CHAPTER_EXIST
-                });
-            }
-
-            const addSubject = await UserSubject.create(subjectData);
-            if (addSubject) {
-                return res.status(staticStatusCode?.ok).json({
-                    status: staticStatus?.TRUE,
-                    message: staticMessage?.SUBJECT_ADD
-                });
-            } else {
-                return res.status(staticStatusCode?.ok).json({
-                    status: staticStatus?.FALSE,
-                    message: staticMessage?.SUBJECT_NOT_ADD
-                });
-            }
-        } else {
+        if (!req?.user || req?.user?.userType !== staticUser?.USER) {
             return res.status(staticStatusCode?.unauthorized).json({
                 status: staticStatus?.FALSE,
                 message: staticMessage?.UNAUTHORIZED
             });
         }
+
+        const subjectId = crypto.randomBytes(6).toString("hex");
+        let subjectData = {
+            id: subjectId,
+            userId: req?.user?.id,
+            subject: req?.body?.subject,
+            chapterName: req?.body?.chapterName,
+            subjectImage: req?.body?.subjectImage,
+            createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
+        };
+
+        // ✅ If subjectImage exists → download & save permanently
+        if (subjectData.subjectImage) {
+            try {
+                const response = await axios({
+                    url: subjectData.subjectImage,
+                    method: "GET",
+                    responseType: "stream"
+                });
+
+                // Ensure directory exists
+                const dirPath = path.join(__dirname, "../images/subjectImages");
+                if (!fs.existsSync(dirPath)) {
+                    fs.mkdirSync(dirPath, { recursive: true });
+                }
+
+                // Generate unique file name with extension detection
+                const ext = path.extname(new URL(subjectData.subjectImage).pathname) || ".png";
+                const fileName = `image_${uuidv4()}${ext}`;
+                const savePath = path.join(dirPath, fileName);
+
+                const writer = fs.createWriteStream(savePath);
+                response.data.pipe(writer);
+
+                await new Promise((resolve, reject) => {
+                    writer.on("finish", resolve);
+                    writer.on("error", reject);
+                });
+
+                // ✅ Replace with your server-accessible URL
+                subjectData.subjectImage = `${envImageUrl}images/subjectImages/${fileName}`;
+            } catch (err) {
+                console.error("Image download failed:", err.message);
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.FALSE,
+                    message: "Invalid subject image URL (expired or unreachable)"
+                });
+            }
+        }
+
+        // ✅ Case-insensitive duplicate check
+        const existChapter = await UserSubject.findOne({
+            where: {
+                userId: req.user.id,
+                [Op.and]: [
+                    Sequelize.where(fn("LOWER", col("subject")), req.body.subject.toLowerCase()),
+                    Sequelize.where(fn("LOWER", col("chapterName")), req.body.chapterName.toLowerCase())
+                ]
+            }
+        });
+
+        if (existChapter) {
+            return res.status(staticStatusCode?.ok).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.CHAPTER_EXIST
+            });
+        }
+
+        // ✅ Insert new subject
+        const newSubject = await UserSubject.create(subjectData);
+
+        return res.status(staticStatusCode?.ok).json({
+            status: newSubject ? staticStatus?.TRUE : staticStatus?.FALSE,
+            message: newSubject ? staticMessage?.SUBJECT_ADD : staticMessage?.SUBJECT_NOT_ADD
+        });
+
     } catch (error) {
         console.error("Error in addSubject:", error);
         return res.status(staticStatusCode?.InternalServerError).json({

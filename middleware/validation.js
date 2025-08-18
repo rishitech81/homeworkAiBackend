@@ -108,8 +108,7 @@ const validateSubscription = async (data) => {
             "tokensBalance": Joi.number()
                 .label("Tokens Balance"),
 
-            "storage": Joi.string()
-                .trim()
+            "storage": Joi.number()
                 .label("Storage"),
 
             "isActive": Joi.boolean()
@@ -172,8 +171,7 @@ const validateUserSubscription = async (data) => {
             "tokensBalance": Joi.number()
                 .label("Tokens Balance"),
 
-            "storage": Joi.string()
-                .trim()
+            "storage": Joi.number()
                 .label("Storage"),
 
             "status": Joi.string()

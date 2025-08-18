@@ -57,7 +57,7 @@ const Subscription = sequelize.define("Subscription", {
     "defaultValue": 0
   },
   "storage": {
-    "type": DataTypes.STRING,
+    "type": DataTypes.FLOAT,
     "allowNull": true,
   },
   "createdAt": {

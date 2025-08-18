@@ -5,5 +5,6 @@ module.exports = {
     "HALF_YEARLY": "half_yearly",
     "UPCOMING": "upcoming",
     "ACTIVE": "active",
-    "EXPIRE": "expire"
+    "EXPIRE": "expire",
+    "CHAT_LIMIT": 10
 }

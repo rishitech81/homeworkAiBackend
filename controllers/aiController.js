@@ -425,389 +425,630 @@ Instructions:
     return completion.choices[0].message.content.trim();
 };
 
+// const generate = async (req, res) => {
+//     try {
+//         if (!(req?.user && req?.user?.userType === staticUser?.USER)) {
+//             return res.status(staticStatusCode?.unauthorized).json({
+//                 status: staticStatus?.FALSE,
+//                 message: staticMessage?.UNAUTHORIZED
+//             });
+//         }
+//         const userId = req?.user?.id;
+//         const question = req?.body?.question || "";
+//         let answer = "";
+//         let attachedFileModifiedPath = null;
+//         let type = req?.body?.type?.toLowerCase();
+
+//         const subscriptionUsed = await User.findOne({
+//             "where": {
+//                 "id": userId
+//             }
+//         });
+//         if (subscriptionUsed?.useSubscription === false) {
+//             const startOfToday = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
+//             const endOfToday = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
+
+//             const todayChatsCountData = await ChatHistory.findAll({
+//                 "where": {
+//                     "userId": userId,
+//                     "createdAt": {
+//                         [Op.between]: [startOfToday, endOfToday],
+//                     }
+//                 }
+//             });
+//             let countData = 0;
+//             todayChatsCountData.forEach(elem => {
+//                 countData += parseInt(elem.todayChatsCount);
+//             });
+
+//             if (countData >= staticFrequency?.CHAT_LIMIT) {  //(Per day chat limit 10 if user not purchase any subscription)
+//                 return res.status(staticStatusCode?.ok).json({
+//                     "status": staticStatus?.FALSE,
+//                     "message": staticMessage?.CHAT_LIMIT
+//                 });
+//             }
+//         }
+
+//         if (subscriptionUsed?.useSubscription === true) {
+//             let subscription = await UserSubscription.findOne({
+//                 "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
+//             });
+
+//             if (!subscription) {
+//                 return res.status(staticStatusCode?.ok)
+//                     .json({
+//                         "status": staticStatus?.FALSE,
+//                         "message": staticMessage?.NO_ACTIVE_SUBSCRIPTION
+//                     });
+//             }
+
+//             // Check tokens
+//             if (subscription.tokensBalance <= 0) {
+//                 return res.status(staticStatusCode?.ok)
+//                     .json({
+//                         "status": staticStatus?.FALSE,
+//                         "message": staticMessage?.NOT_ENOUGH_TOKENS
+//                     });
+//             }
+//         }
+
+//         if (type === "diagramgenerator") {
+//             if (req.file) {
+//                 const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+//                 const attachedFileParts = attachedFileUrl.split("/");
+//                 attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+//             }
+//             answer = await processDiagram(attachedFileModifiedPath, question);
+//         } else if (type === "paraphraser") {
+//             answer = await ParaphraserText(question);
+//         } else if (type === "essaygrader") {
+//             answer = await gradeEssay(question);
+//         } else if (type === "essaychecker") {
+//             answer = await checkEssay(question);
+//         } else if (type === "researchpaperreviewer") {
+//             if (req.file) {
+//                 const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+//                 const attachedFileParts = attachedFileUrl.split("/");
+//                 attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+//                 const file = req.file;
+//                 const ext = path.extname(file.originalname).toLowerCase();
+//                 let content = await extractContent(file.path, ext);
+
+//                 answer = await reviewResearchPaper(content);
+//             } else {
+//                 answer = await reviewResearchPaper(question);
+//             }
+//         } else if (type === "quizextract") {
+//             if (req.file) {
+//                 const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+//                 const attachedFileParts = attachedFileUrl.split("/");
+//                 attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+//                 const file = req.file;
+//                 const ext = path.extname(file.originalname).toLowerCase();
+//                 let content = await extractContent(file.path, ext);
+
+//                 answer = await extractQuizFromText(content);
+//             } else {
+//                 answer = await extractQuizFromText(question);
+//             }
+//         } else if (type === "import") {
+
+//             let content;
+//             if (req.file) {
+//                 const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+//                 const attachedFileParts = attachedFileUrl.split("/");
+//                 attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+//                 const file = req.file;
+//                 const ext = path.extname(file.originalname).toLowerCase();
+//                 content = await extractContent(file.path, ext);
+//             }
+//             if (!content || content.includes("Unsupported")) {
+//                 fs.unlinkSync(file.path);
+//                 return res.status(400).json({ status: false, message: "Unsupported or empty file" });
+//             }
+
+//             answer = await generateImportMessage(content);
+//         } else if (type === "explain") {
+//             let prompt = `Hi there! I'm your AI assistant here to help you understand any topic. 
+//                         Ask me to explain concepts, solve problems step-by-step, or summarize key points.
+//                         Here is the content:"${question}"`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "rewrite") {
+//             let prompt = `Hi there! I'm your AI assistant here to help you rewrite or simplify your study notes, 
+//                         explanations, or textbook passages to make learning easier and clearer.
+//                         Here is the content to simplify or rewrite for better understanding:"${question}"`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "guides") {
+//             let prompt = `Hi there! I'm your AI assistant—designed to help students create, customize, 
+//                     and review study guides on various topics.${question
+//                     ? `Create a structured and easy-to-follow study guide on the topic: "${question}".`
+//                     : `Based on the content below, create a customized study guide students can review:\n\n"${question}"`}`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "poem") {
+//             let prompt = `Hi there! I'm your AI assistant—designed to help users craft poems with style, theme, 
+//                     and tone options. Please write a poem based on the following:${question}".
+//                     Make it creative, engaging, and true to the theme.`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "blog") {
+//             let prompt = `Hi there! I’m your AI assistant—designed to help users draft, outline, and polish blog posts.
+//                     Task: ${question} Please ${question === "outline" ? "generate a detailed outline with section headers and key bullet points."
+//                     : question === "polish" ? "improve and rewrite the following blog content for clarity, tone, and structure:\n\n" + question
+//                         : "write a well-structured blog post with engaging content."}`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "script") {
+//             let prompt = `Hi there! I’m your AI assistant — designed to create engaging scripts.
+//                     Help me by providing a topic, format (video, play, podcast), and key points.Topic: "${question}"
+//                     Based on this, draft a compelling script with scene direction or dialogue. Make it fit the chosen format.`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "story") {
+//             let prompt = `Hi there! I’m your AI assistant — designed to help users create, develop, and polish stories.
+//                     Here’s a story idea: "${question}"
+//                     Please write a compelling story or a detailed story draft based on the above inputs. 
+//                     Include vivid details, structure, and character development.`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "newsarticle") {
+//             let prompt = `Hi there! I'm your AI assistant — designed to help you write accurate and engaging news articles.
+//                     Topic: ${question}`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "refine") {
+//             let prompt = `Hi there! I’m your AI assistant here to help users enhance their writing by making it more vivid, 
+//                 polished, and impactful.Please revise the following text with that in mind:"${question}"`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "debug") {
+//             let prompt = `Hi there! I’m your AI assistant here to help you find and fix errors in your code.
+//                  Below is a code snippet and a description of the issue. Help debug it and suggest a fix.
+//                 --- Code:${question}Please provide an explanation and the corrected code.`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "optimize") {
+//             let prompt = `Hi there! I’m your AI assistant here to help you improve your code. 
+//                     Share your code snippet, and I’ll suggest ways to make it faster, cleaner, and more efficient.
+//                     Code:${question} Please return the cleaned-up and optimized version, along with explanation of improvements.`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "pronounce") {
+//             answer = await providePronounce(question);
+//         } else if (type === "keywords") {
+//             let prompt = `Hi there! I’m your AI assistant here to help you pull out the most important keywords from your text. 
+//                     Here is the content:"${question}"Please extract and list the top keywords or key phrases (5 to 15 terms),
+//                     preferably comma-separated.`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "survey") {
+//             if (req.file) {
+//                 const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+//                 const attachedFileParts = attachedFileUrl.split("/");
+//                 attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+//                 const file = req.file;
+//                 const ext = path.extname(file.originalname).toLowerCase();
+//                 let content = await extractContent(file.path, ext);
+
+//                 answer = await surveyGenerate(content);
+//             } else {
+//                 answer = await surveyGenerate(question);
+//             }
+//         } else if (type === "review") {
+//             if (req.file) {
+//                 const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+//                 const attachedFileParts = attachedFileUrl.split("/");
+//                 attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+//                 const file = req.file;
+//                 const ext = path.extname(file.originalname).toLowerCase();
+//                 let content = await extractContent(file.path, ext);
+
+//                 answer = await reviewGenerate(content);
+//             } else {
+//                 answer = await reviewGenerate(question);
+//             }
+//         } else if (type === "chart") {
+//             if (req.file) {
+//                 const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+//                 const attachedFileParts = attachedFileUrl.split("/");
+//                 attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+//                 const file = req.file;
+//                 const ext = path.extname(file.originalname).toLowerCase();
+//                 let content = await extractContent(file.path, ext);
+
+//                 answer = await chartGenerate(content);
+//             } else {
+//                 answer = await chartGenerate(question);
+//             }
+//         } else if (type === "map") {
+//             let prompt = `Hi there! I’m your AI assistant to help you create maps from your location data or describe geographic visualizations.
+//                     Here is the location data:${question} Instructions:
+//                     1. Identify the most suitable map type (e.g., pin map, choropleth, heatmap, route map).
+//                     2. Describe how the data would be represented geographically.
+//                     3. (Optional) Suggest how this map can be created using a tool like Leaflet, Google Maps, or Mapbox.`;
+//             answer = await provideAns(prompt);
+//         } else if (type === "graph") {
+//             let prompt = `Hi there! I’m your AI assistant here to help you create and explore graphs showing relationships or networks.
+//                     Here’s the data or description:${question}
+//                     Instructions:
+//                     1. Identify the type of graph best suited (e.g., node-link, force-directed, hierarchical).
+//                     2. Suggest how nodes and edges should be labeled or connected.
+//                     3. Recommend a tool (e.g., D3.js, Cytoscape, NetworkX) to visualize it.
+//                     4. Provide a summary of what this graph reveals about the relationships.`;
+//             answer = await provideAns(prompt);
+//         } else {
+//             if (req.file) {
+//                 const filePath = req.file.path;
+//                 const ext = path.extname(req.file.originalname).toLowerCase();
+//                 const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
+//                 const attachedFileParts = attachedFileUrl.split("/");
+//                 attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
+
+//                 // Use helper modules
+//                 if ([".mp3", ".wav", ".m4a", ".ogg"].includes(ext)) {
+//                     answer = await processAudio(filePath);
+//                 } else if (ext === ".pdf") {
+//                     answer = await processPDF(filePath, question);
+//                 } else if (ext === ".docx") {
+//                     answer = await processDocx(filePath, question);
+//                 } else if ([".ppt", ".pptx"].includes(ext)) {
+//                     answer = await processPPT(filePath, question);
+//                 } else if ([".png", ".jpg", ".jpeg"].includes(ext)) {
+//                     answer = await processImage(filePath, ext, question);
+//                 } else {
+//                     answer = "[Unsupported file type]";
+//                 }
+//                 // fs.unlinkSync(filePath);
+//             } else {
+//                 const fullPrompt = question;
+
+//                 const completion = await openai.chat.completions.create({
+//                     model: "gpt-4o",
+//                     messages: [{ role: "user", content: fullPrompt }],
+//                     max_tokens: 1000
+//                 });
+
+//                 answer = completion.choices[0].message.content;
+//             }
+//         }
+//         // Create chat history
+//         let chatId = req?.query?.chatId;
+//         if (chatId === undefined || chatId === null) {
+//             const createChatHistory = await ChatHistory.create({
+//                 "id": crypto.randomBytes(6).toString("hex"),
+//                 "userId": userId,
+//                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+//             });
+//             const updateChatHistory = await ChatHistory.update(
+//                 {
+//                     "todayChatsCount": 1,
+//                     "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
+//                 },
+//                 {
+//                     "where": {
+//                         "id": createChatHistory?.id,
+//                         "userId": userId
+//                     }
+//                 });
+
+//             // Calculate storage usage
+//             if (subscriptionUsed?.useSubscription === true) {
+//                 let subscription = await UserSubscription.findOne({
+//                     "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
+//                 });
+//                 let fileSizeBytes = req.file ? req.file.size : 0;
+//                 let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
+//                 let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+
+//                 //Update storage
+//                 let currentStorageMB = parseFloat(subscription?.storage);  //If stored as just number
+//                 let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+
+//                 await UserSubscription.update(
+//                     {
+//                         "storage": newStorageMB.toFixed(2),
+//                         "tokensBalance": subscription?.tokensBalance - 1
+//                     },
+//                     { "where": { "id": subscription?.id } }
+//                 );
+//             }
+
+//             const createChatData = await ChatData.create({
+//                 "id": crypto.randomBytes(6).toString("hex"),
+//                 "userId": userId,
+//                 "chatId": createChatHistory?.id,
+//                 "question": question,
+//                 "answer": answer,
+//                 "file": attachedFileModifiedPath,
+//                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+//             });
+//             // console.log(createChatHistory, createChatData)
+//             if (createChatHistory && createChatData) {
+//                 return res.status(staticStatusCode?.ok).json({
+//                     "status": staticStatus?.TRUE,
+//                     "message": {
+//                         "id": createChatHistory.id,
+//                         "userId": userId,
+//                         "question": question,
+//                         "fileUsed": attachedFileModifiedPath,
+//                         "answer": answer
+//                     }
+//                 });
+//             } else {
+//                 return res.status(staticStatusCode?.ok).json({
+//                     "status": staticStatus?.FALSE,
+//                     "message": staticMessage?.FAILED_TO_GENERATE_ANSWER
+//                 });
+//             }
+//         } else {
+//             if (subscriptionUsed?.useSubscription === true) {
+//                 let subscription = await UserSubscription.findOne({
+//                     "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
+//                 });
+//                 let fileSizeBytes = req.file ? req.file.size : 0;
+//                 let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
+//                 let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+
+//                 // Update storage
+//                 let currentStorageMB = parseFloat(subscription?.storage); //If stored as just number
+//                 let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+
+//                 await UserSubscription.update(
+//                     {
+//                         "storage": newStorageMB.toFixed(2),
+//                         "tokensBalance": subscription?.tokensBalance - 1
+//                     },
+//                     { "where": { "id": subscription?.id } }
+//                 );
+//             }
+//             await continueChat(req, res, chatId, userId, question, answer, attachedFileModifiedPath);
+
+//         }
+//     } catch (error) {
+//         console.log(error)
+//         return res.status(staticStatusCode?.InternalServerError)
+//             .json({
+//                 "status": staticStatus?.FALSE,
+//                 "message": `${error}`
+//             });
+//     }
+// };
+
 const generate = async (req, res) => {
     try {
+        // Auth Check
         if (!(req?.user && req?.user?.userType === staticUser?.USER)) {
             return res.status(staticStatusCode?.unauthorized).json({
                 status: staticStatus?.FALSE,
                 message: staticMessage?.UNAUTHORIZED
             });
         }
-        const userId = req?.user?.id;
-        const question = req?.body?.question || "";
-        let answer = "";
+
+        const userId = req.user.id;
+        const question = req.body?.question || "";
+        let type = req.body?.type?.toLowerCase();
         let attachedFileModifiedPath = null;
-        let type = req?.body?.type?.toLowerCase();
+        let answer = "";
 
-         const subscriptionUsed = await User.findOne({
-             "where": {
-                 "id": userId
-             }
-         });
-         if (subscriptionUsed?.useSubscription === false) {
-             const startOfToday = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
-             const endOfToday = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
-
-             const todayChatsCountData = await ChatHistory.findAll({
-                 "where": {
-                     "userId": userId,
-                     "createdAt": {
-                         [Op.between]: [startOfToday, endOfToday],
-                     }
-                 }
-             });
-             let countData = 0;
-             todayChatsCountData.forEach(elem => {
-                 countData += parseInt(elem.todayChatsCount);
-             });
-
-             if (countData >= 1000) {  //(Per day chat limit 10 if user not purchase any subscription)
-                 return res.status(staticStatusCode?.ok).json({
-                     "status": staticStatus?.FALSE,
-                     "message": staticMessage?.CHAT_LIMIT
-                 });
-             }
-         }
-
-         if (subscriptionUsed?.useSubscription === true) {
-             let subscription = await UserSubscription.findOne({
-                 "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
-             });
-
-             if (!subscription) {
-                 return res.status(staticStatusCode?.ok)
-                     .json({
-                         "status": staticStatus?.FALSE,
-                         "message": staticMessage?.NO_ACTIVE_SUBSCRIPTION
-                     });
-             }
-
-             // Check tokens
-             if (subscription.tokensBalance <= 0) {
-                 return res.status(staticStatusCode?.ok)
-                     .json({
-                         "status": staticStatus?.FALSE,
-                         "message": staticMessage?.NOT_ENOUGH_TOKENS
-                     });
-             }
-         }
-
-        if (type === "diagramgenerator") {
-            if (req.file) {
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-            }
-            answer = await processDiagram(attachedFileModifiedPath, question);
-        } else if (type === "paraphraser") {
-            answer = await ParaphraserText(question);
-        } else if (type === "essaygrader") {
-            answer = await gradeEssay(question);
-        } else if (type === "essaychecker") {
-            answer = await checkEssay(question);
-        } else if (type === "researchpaperreviewer") {
-            if (req.file) {
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-
-                const file = req.file;
-                const ext = path.extname(file.originalname).toLowerCase();
-                let content = await extractContent(file.path, ext);
-
-                answer = await reviewResearchPaper(content);
-            } else {
-                answer = await reviewResearchPaper(question);
-            }
-        } else if (type === "quizextract") {
-            if (req.file) {
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-
-                const file = req.file;
-                const ext = path.extname(file.originalname).toLowerCase();
-                let content = await extractContent(file.path, ext);
-
-                answer = await extractQuizFromText(content);
-            } else {
-                answer = await extractQuizFromText(question);
-            }
-        } else if (type === "import") {
-
-            let content;
-            if (req.file) {
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-                const file = req.file;
-                const ext = path.extname(file.originalname).toLowerCase();
-                content = await extractContent(file.path, ext);
-            }
-            if (!content || content.includes("Unsupported")) {
-                fs.unlinkSync(file.path);
-                return res.status(400).json({ status: false, message: "Unsupported or empty file" });
-            }
-
-            answer = await generateImportMessage(content);
-        } else if (type === "explain") {
-            let prompt = `Hi there! I'm your AI assistant here to help you understand any topic. 
-                        Ask me to explain concepts, solve problems step-by-step, or summarize key points.
-                        Here is the content:"${question}"`;
-            answer = await provideAns(prompt);
-        } else if (type === "rewrite") {
-            let prompt = `Hi there! I'm your AI assistant here to help you rewrite or simplify your study notes, 
-                        explanations, or textbook passages to make learning easier and clearer.
-                        Here is the content to simplify or rewrite for better understanding:"${question}"`;
-            answer = await provideAns(prompt);
-        } else if (type === "guides") {
-            let prompt = `Hi there! I'm your AI assistant—designed to help students create, customize, 
-                    and review study guides on various topics.${question
-                    ? `Create a structured and easy-to-follow study guide on the topic: "${question}".`
-                    : `Based on the content below, create a customized study guide students can review:\n\n"${question}"`}`;
-            answer = await provideAns(prompt);
-        } else if (type === "poem") {
-            let prompt = `Hi there! I'm your AI assistant—designed to help users craft poems with style, theme, 
-                    and tone options. Please write a poem based on the following:${question}".
-                    Make it creative, engaging, and true to the theme.`;
-            answer = await provideAns(prompt);
-        } else if (type === "blog") {
-            let prompt = `Hi there! I’m your AI assistant—designed to help users draft, outline, and polish blog posts.
-                    Task: ${question} Please ${question === "outline" ? "generate a detailed outline with section headers and key bullet points."
-                    : question === "polish" ? "improve and rewrite the following blog content for clarity, tone, and structure:\n\n" + question
-                        : "write a well-structured blog post with engaging content."}`;
-            answer = await provideAns(prompt);
-        } else if (type === "script") {
-            let prompt = `Hi there! I’m your AI assistant — designed to create engaging scripts.
-                    Help me by providing a topic, format (video, play, podcast), and key points.Topic: "${question}"
-                    Based on this, draft a compelling script with scene direction or dialogue. Make it fit the chosen format.`;
-            answer = await provideAns(prompt);
-        } else if (type === "story") {
-            let prompt = `Hi there! I’m your AI assistant — designed to help users create, develop, and polish stories.
-                    Here’s a story idea: "${question}"
-                    Please write a compelling story or a detailed story draft based on the above inputs. 
-                    Include vivid details, structure, and character development.`;
-            answer = await provideAns(prompt);
-        } else if (type === "newsarticle") {
-            let prompt = `Hi there! I'm your AI assistant — designed to help you write accurate and engaging news articles.
-                    Topic: ${question}`;
-            answer = await provideAns(prompt);
-        } else if (type === "refine") {
-            let prompt = `Hi there! I’m your AI assistant here to help users enhance their writing by making it more vivid, 
-                polished, and impactful.Please revise the following text with that in mind:"${question}"`;
-            answer = await provideAns(prompt);
-        } else if (type === "debug") {
-            let prompt = `Hi there! I’m your AI assistant here to help you find and fix errors in your code.
-                 Below is a code snippet and a description of the issue. Help debug it and suggest a fix.
-                --- Code:${question}Please provide an explanation and the corrected code.`;
-            answer = await provideAns(prompt);
-        } else if (type === "optimize") {
-            let prompt = `Hi there! I’m your AI assistant here to help you improve your code. 
-                    Share your code snippet, and I’ll suggest ways to make it faster, cleaner, and more efficient.
-                    Code:${question} Please return the cleaned-up and optimized version, along with explanation of improvements.`;
-            answer = await provideAns(prompt);
-        } else if (type === "pronounce") {
-            answer = await providePronounce(question);
-        } else if (type === "keywords") {
-            let prompt = `Hi there! I’m your AI assistant here to help you pull out the most important keywords from your text. 
-                    Here is the content:"${question}"Please extract and list the top keywords or key phrases (5 to 15 terms),
-                    preferably comma-separated.`;
-            answer = await provideAns(prompt);
-        } else if (type === "survey") {
-            if (req.file) {
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-
-                const file = req.file;
-                const ext = path.extname(file.originalname).toLowerCase();
-                let content = await extractContent(file.path, ext);
-
-                answer = await surveyGenerate(content);
-            } else {
-                answer = await surveyGenerate(question);
-            }
-        } else if (type === "review") {
-            if (req.file) {
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-
-                const file = req.file;
-                const ext = path.extname(file.originalname).toLowerCase();
-                let content = await extractContent(file.path, ext);
-
-                answer = await reviewGenerate(content);
-            } else {
-                answer = await reviewGenerate(question);
-            }
-        } else if (type === "chart") {
-            if (req.file) {
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-
-                const file = req.file;
-                const ext = path.extname(file.originalname).toLowerCase();
-                let content = await extractContent(file.path, ext);
-
-                answer = await chartGenerate(content);
-            } else {
-                answer = await chartGenerate(question);
-            }
-        } else if (type === "map") {
-            let prompt = `Hi there! I’m your AI assistant to help you create maps from your location data or describe geographic visualizations.
-                    Here is the location data:${question} Instructions:
-                    1. Identify the most suitable map type (e.g., pin map, choropleth, heatmap, route map).
-                    2. Describe how the data would be represented geographically.
-                    3. (Optional) Suggest how this map can be created using a tool like Leaflet, Google Maps, or Mapbox.`;
-            answer = await provideAns(prompt);
-        } else if (type === "graph") {
-            let prompt = `Hi there! I’m your AI assistant here to help you create and explore graphs showing relationships or networks.
-                    Here’s the data or description:${question}
-                    Instructions:
-                    1. Identify the type of graph best suited (e.g., node-link, force-directed, hierarchical).
-                    2. Suggest how nodes and edges should be labeled or connected.
-                    3. Recommend a tool (e.g., D3.js, Cytoscape, NetworkX) to visualize it.
-                    4. Provide a summary of what this graph reveals about the relationships.`;
-            answer = await provideAns(prompt);
-        } else {
-            if (req.file) {
-                const filePath = req.file.path;
-                const ext = path.extname(req.file.originalname).toLowerCase();
-                const attachedFileUrl = `${req.file.destination}/${req.file.filename}`;
-                const attachedFileParts = attachedFileUrl.split("/");
-                attachedFileModifiedPath = `${envImageUrl}${attachedFileParts.slice(1).join("/")}`;
-
-                // Use helper modules
-                if ([".mp3", ".wav", ".m4a", ".ogg"].includes(ext)) {
-                    answer = await processAudio(filePath);
-                } else if (ext === ".pdf") {
-                    answer = await processPDF(filePath, question);
-                } else if (ext === ".docx") {
-                    answer = await processDocx(filePath, question);
-                } else if ([".ppt", ".pptx"].includes(ext)) {
-                    answer = await processPPT(filePath, question);
-                } else if ([".png", ".jpg", ".jpeg"].includes(ext)) {
-                    answer = await processImage(filePath, ext, question);
-                } else {
-                    answer = "[Unsupported file type]";
-                }
-                // fs.unlinkSync(filePath);
-            } else {
-                const fullPrompt = question;
-
-                const completion = await openai.chat.completions.create({
-                    model: "gpt-4o",
-                    messages: [{ role: "user", content: fullPrompt }],
-                    max_tokens: 1000
-                });
-
-                answer = completion.choices[0].message.content;
-            }
+        // Subscription and chat limit check
+        const subscriptionUsed = await User.findOne({ where: { id: userId } });
+        // console.log("Subscription Used:", subscriptionUsed?.useSubscription);
+        if (!await checkUserLimit(subscriptionUsed, userId)) {
+            return res.status(staticStatusCode?.ok).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.CHAT_LIMIT
+            });
         }
-        // Create chat history
-        let chatId = req?.query?.chatId;
-        if (chatId === undefined || chatId === null) {
-            const createChatHistory = await ChatHistory.create({
-                "id": crypto.randomBytes(6).toString("hex"),
-                "userId": userId,
-                "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
-            });
-            const updateChatHistory = await ChatHistory.update(
-                {
-                    "todayChatsCount": 1,
-                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
-                },
-                {
-                    "where": {
-                        "id": createChatHistory?.id,
-                        "userId": userId
-                    }
-                });
 
-            // Calculate storage usage
-            if (subscriptionUsed?.useSubscription === true) {
-                let subscription = await UserSubscription.findOne({
-                    "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
-                });
-                let fileSizeBytes = req.file ? req.file.size : 0;
-                let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
-                let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+        // File handling
+        let content = null;
+        if (req.file) {
+            attachedFileModifiedPath = getFileUrl(req.file);
+            const ext = path.extname(req.file.originalname).toLowerCase();
+            content = await extractContent(req.file.path, ext);
+        }
 
-                //Update storage
-                let currentStorageMB = parseFloat(subscription?.storage);  //If stored as just number
-                let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+        // Task handler map
+        const taskHandlers = {
+            diagramgenerator: () => processDiagram(attachedFileModifiedPath, question),
+            paraphraser: () => ParaphraserText(question),
+            essaygrader: () => gradeEssay(question),
+            essaychecker: () => checkEssay(question),
+            researchpaperreviewer: () => content ? reviewResearchPaper(content) : reviewResearchPaper(question),
+            quizextract: () => content ? extractQuizFromText(content) : extractQuizFromText(question),
+            import: () => {
+                if (!content || content.includes("Unsupported")) {
+                    fs.unlinkSync(req.file.path);
+                    throw new Error("Unsupported or empty file");
+                }
+                return generateImportMessage(content);
+            },
+            explain: () => provideAns(buildPrompt("explain", question)),
+            rewrite: () => provideAns(buildPrompt("rewrite", question)),
+            guides: () => provideAns(buildPrompt("guides", question)),
+            poem: () => provideAns(buildPrompt("poem", question)),
+            blog: () => provideAns(buildPrompt("blog", question)),
+            script: () => provideAns(buildPrompt("script", question)),
+            story: () => provideAns(buildPrompt("story", question)),
+            newsarticle: () => provideAns(buildPrompt("newsarticle", question)),
+            refine: () => provideAns(buildPrompt("refine", question)),
+            debug: () => provideAns(buildPrompt("debug", question)),
+            optimize: () => provideAns(buildPrompt("optimize", question)),
+            pronounce: () => providePronounce(question),
+            keywords: () => provideAns(buildPrompt("keywords", question)),
+            survey: () => content ? surveyGenerate(content) : surveyGenerate(question),
+            review: () => content ? reviewGenerate(content) : reviewGenerate(question),
+            chart: () => content ? chartGenerate(content) : chartGenerate(question),
+            map: () => provideAns(buildPrompt("map", question)),
+            graph: () => provideAns(buildPrompt("graph", question)),
+        };
 
-                await UserSubscription.update(
-                    {
-                        "storage": newStorageMB.toFixed(2),
-                        "tokensBalance": subscription?.tokensBalance - 1
-                    },
-                    { "where": { "id": subscription?.id } }
-                );
-            }
-
-            const createChatData = await ChatData.create({
-                "id": crypto.randomBytes(6).toString("hex"),
-                "userId": userId,
-                "chatId": createChatHistory?.id,
-                "question": question,
-                "answer": answer,
-                "file": attachedFileModifiedPath,
-                "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
-            });
-            // console.log(createChatHistory, createChatData)
-            if (createChatHistory && createChatData) {
-                return res.status(staticStatusCode?.ok).json({
-                    "status": staticStatus?.TRUE,
-                    "message": {
-                        "id": createChatHistory.id,
-                        "userId": userId,
-                        "question": question,
-                        "fileUsed": attachedFileModifiedPath,
-                        "answer": answer
-                    }
-                });
-            } else {
-                return res.status(staticStatusCode?.ok).json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.FAILED_TO_GENERATE_ANSWER
-                });
-            }
+        // Run the matched handler or fallback
+        if (taskHandlers[type]) {
+            answer = await taskHandlers[type]();
         } else {
-            if (subscriptionUsed?.useSubscription === true) {
-                let subscription = await UserSubscription.findOne({
-                    "where": { "userId": userId, "status": staticFrequency?.ACTIVE }
-                });
-                let fileSizeBytes = req.file ? req.file.size : 0;
-                let answerSizeBytes = Buffer.byteLength(answer, 'utf8');
-                let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+            answer = await handleFileOrPrompt(req.file, question);
+        }
 
-                // Update storage
-                let currentStorageMB = parseFloat(subscription?.storage); //If stored as just number
-                let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
-
-                await UserSubscription.update(
-                    {
-                        "storage": newStorageMB.toFixed(2),
-                        "tokensBalance": subscription?.tokensBalance - 1
-                    },
-                    { "where": { "id": subscription?.id } }
-                );
+        // Save chat history
+        let chatId = req.query?.chatId;
+        if (!chatId) {
+            chatId = await createChat(userId, question, answer, attachedFileModifiedPath, subscriptionUsed);
+        } else {
+            if (subscriptionUsed?.useSubscription) {
+                await updateSubscriptionUsage(userId, req.file, question, answer);
             }
             await continueChat(req, res, chatId, userId, question, answer, attachedFileModifiedPath);
-
+            return;
         }
+
+        return res.status(staticStatusCode?.ok).json({
+            status: staticStatus?.TRUE,
+            message: { id: chatId, userId, question, fileUsed: attachedFileModifiedPath, answer }
+        });
+
     } catch (error) {
-        console.log(error)
-        return res.status(staticStatusCode?.InternalServerError)
-            .json({
-                "status": staticStatus?.FALSE,
-                "message": `${error}`
-            });
+        console.log(error);
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`
+        });
     }
 };
+
+function getFileUrl(file) {
+    const parts = `${file.destination}/${file.filename}`.split("/");
+    return `${envImageUrl}${parts.slice(1).join("/")}`;
+}
+
+async function checkUserLimit(subscriptionUsed, userId) {
+    if (subscriptionUsed?.useSubscription) return true;
+
+    const start = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
+    const end = moment().endOf("day").format("YYYY-MM-DD HH:mm:ss");
+
+    const todayChats = await ChatHistory.findAll({
+        where: { userId, createdAt: { [Op.between]: [start, end] } }
+    });
+
+    const count = todayChats.reduce((acc, elem) => acc + parseInt(elem.todayChatsCount), 0);
+    return count < staticFrequency?.CHAT_LIMIT;
+}
+
+async function handleFileOrPrompt(file, question) {
+    if (!file) {
+        const completion = await openai.chat.completions.create({
+            model: "gpt-4o",
+            messages: [{ role: "user", content: question }],
+            max_tokens: 1000
+        });
+        return completion.choices[0].message.content;
+    }
+
+    const filePath = file.path;
+    const ext = path.extname(file.originalname).toLowerCase();
+    if ([".mp3", ".wav", ".m4a", ".ogg"].includes(ext)) return processAudio(filePath);
+    if (ext === ".pdf") return processPDF(filePath, question);
+    if (ext === ".docx") return processDocx(filePath, question);
+    if ([".ppt", ".pptx"].includes(ext)) return processPPT(filePath, question);
+    if ([".png", ".jpg", ".jpeg"].includes(ext)) return processImage(filePath, ext, question);
+    return "[Unsupported file type]";
+}
+
+function buildPrompt(type, question) {
+    const prompts = {
+        explain: `Explain step-by-step: "${question}"`,
+        rewrite: `Rewrite/simplify: "${question}"`,
+        guides: `Create a study guide for: "${question}"`,
+        poem: `Write a poem about: "${question}"`,
+        blog: `Write/polish blog post: "${question}"`,
+        script: `Draft a script for: "${question}"`,
+        story: `Write a story draft: "${question}"`,
+        newsarticle: `Write a news article: "${question}"`,
+        refine: `Polish this text: "${question}"`,
+        debug: `Debug this code: "${question}"`,
+        optimize: `Optimize this code: "${question}"`,
+        keywords: `Extract keywords from: "${question}"`,
+        map: `Create a map visualization for: "${question}"`,
+        graph: `Describe graph relationships for: "${question}"`
+    };
+    return prompts[type];
+}
+
+async function createChat(userId, question, answer, fileUrl, subscriptionUsed) {
+    const chat = await ChatHistory.create({
+        id: crypto.randomBytes(6).toString("hex"),
+        userId,
+        createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
+    });
+    await ChatHistory.update({ todayChatsCount: 1 }, { where: { id: chat.id, userId } });
+
+    if (subscriptionUsed?.useSubscription) {
+        await updateSubscriptionUsage(userId, null, question, answer);
+    }
+
+    await ChatData.create({
+        id: crypto.randomBytes(6).toString("hex"),
+        userId,
+        chatId: chat.id,
+        question,
+        answer,
+        file: fileUrl,
+        createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
+    });
+    return chat.id;
+}
+
+async function updateSubscriptionUsage(userId, file, question, answer) {
+    try {
+        // 1. Fetch active subscription
+        const subscription = await UserSubscription.findOne({
+            where: {
+                userId: userId,
+                status: staticFrequency?.ACTIVE
+            }
+        });
+
+        if (!subscription) {
+            throw new Error("No active subscription found for this user.");
+        }
+
+        // 2. Calculate storage usage
+        let fileSizeBytes = file ? file.size : 0;
+        let answerSizeBytes = Buffer.byteLength(answer || "", "utf8");
+        let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+
+        let currentStorageMB = Number(subscription.storage) || 0;
+        let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+
+        // 3. Calculate tokens usage (counting question + answer chars without spaces)
+        const questionChars = (question || "").replace(/\s+/g, "").length;
+        const answerChars = (answer || "").replace(/\s+/g, "").length;
+        const usedTokens = questionChars + answerChars;
+
+        let currentTokens = Number(subscription.tokensBalance) || 0;
+        let newTokensBalance = Math.max(currentTokens - usedTokens, 0);
+
+        // 4. Update subscription in DB
+        const [updated] = await UserSubscription.update(
+            {
+                storage: newStorageMB,
+                tokensBalance: newTokensBalance
+            },
+            { where: { id: subscription.id } }
+        );
+
+        if (updated === 0) {
+            console.error("⚠️ No rows updated. Check subscription.id:", subscription.id);
+        }
+
+        // 5. Return results
+        return {
+            newStorageMB,
+            newTokensBalance,
+            usedTokens
+        };
+
+    } catch (error) {
+        console.error("Error updating subscription usage:", error.message);
+        throw error;
+    }
+}
 
 const saveChat = async (req, res) => {
     try {
