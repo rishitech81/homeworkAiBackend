@@ -1579,7 +1579,8 @@ const getAllSavedChats = async (req, res) => {
 const getAllSavedSubjectChats = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.USER) {
-            const { page, limit, subject } = req?.query;
+            const { page, limit } = req?.query;
+            let subject = req?.query?.subject ? req?.query?.subject.toLowerCase() : null;
 
             const pagination = {};
             if (page && limit) {
@@ -1587,47 +1588,49 @@ const getAllSavedSubjectChats = async (req, res) => {
                 pagination.limit = parseInt(limit);
             }
 
-            // Include subject filter only if provided
+            // Base condition
             const whereCondition = { userId: req?.user?.id };
+
+            // Subject include
             const subjectInclude = {
                 model: UserSubject,
-                as: 'subjectData',
-                attributes: ['subject', 'chapterName'],
+                as: "subjectData",
+                attributes: [
+                    [fn("LOWER", col("subjectData.subject")), "subject"],
+                    [fn("LOWER", col("subjectData.chapterName")), "chapterName"]
+                ],
                 required: false
             };
 
+            // Use Sequelize.where with LOWER for filtering
             if (subject) {
-                subjectInclude.where = { subject };
+                subjectInclude.where = where(
+                    fn("LOWER", col("subjectData.subject")),
+                    subject
+                );
             }
 
             const savedChats = await SaveChat.findAll({
                 where: whereCondition,
-                order: [['createdAt', 'DESC']],
+                order: [["createdAt", "DESC"]],
                 include: [subjectInclude],
                 ...pagination,
                 raw: true,
                 nest: true
             });
 
-            // Filter out results where subject didn't match (if subject provided)
-            const filteredChats = subject
-                ? savedChats.filter(chat => chat.subjectData?.subject === subject)
-                : savedChats;
-
             // Count unique chapterNames
             const uniqueChapters = new Set(
-                filteredChats
-                    .map(chat => chat.subjectData?.chapterName)
-                    .filter(Boolean)
+                savedChats.map(chat => chat.subjectData?.chapterName).filter(Boolean)
             );
 
             return res.status(staticStatusCode.ok).json({
                 status: staticStatus.TRUE,
                 message: staticMessage.CHAT_FOUND,
                 page: page ? parseInt(page) : null,
-                totalRows: filteredChats.length,
+                totalRows: savedChats.length,
                 chapterCount: uniqueChapters.size,
-                rows: filteredChats
+                rows: savedChats
             });
         } else {
             return res.status(staticStatusCode.unauthorized).json({
