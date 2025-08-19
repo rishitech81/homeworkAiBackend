@@ -1,4 +1,4 @@
-const { Op, fn, col, literal } = require("sequelize");
+const { Op, fn, col, literal, where } = require("sequelize");
 const sequelize = require("../config/database");
 const crypto = require("crypto");
 const path = require("path");
@@ -1595,9 +1595,9 @@ const getAllSavedSubjectChats = async (req, res) => {
             const subjectInclude = {
                 model: UserSubject,
                 as: "subjectData",
-                attributes: [
-                    [fn("LOWER", col("subjectData.subject")), "subject"],
-                    [fn("LOWER", col("subjectData.chapterName")), "chapterName"]
+                attributes: ["subject", "chapterName"
+                    // [fn("LOWER", col("subjectData.subject")), "subject"],
+                    // [fn("LOWER", col("subjectData.chapterName")), "chapterName"]
                 ],
                 required: false
             };
