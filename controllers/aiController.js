@@ -1015,7 +1015,7 @@ async function updateSubscriptionUsage(userId, file, question, answer) {
 
         let currentStorageMB = Number(subscription.storage) || 0;
         let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
-
+        newStorageMB = Number(newStorageMB.toFixed(2));
         // 3. Calculate tokens usage (counting question + answer chars without spaces)
         const questionChars = (question || "").replace(/\s+/g, "").length;
         const answerChars = (answer || "").replace(/\s+/g, "").length;
@@ -1034,7 +1034,7 @@ async function updateSubscriptionUsage(userId, file, question, answer) {
         );
 
         if (updated === 0) {
-            console.error("⚠️ No rows updated. Check subscription.id:", subscription.id);
+            console.error("No rows updated. Check subscription.id:", subscription.id);
         }
 
         // 5. Return results
@@ -1599,7 +1599,7 @@ const getAllSavedSubjectChats = async (req, res) => {
                     // [fn("LOWER", col("subjectData.subject")), "subject"],
                     // [fn("LOWER", col("subjectData.chapterName")), "chapterName"]
                 ],
-                required: false
+                required: !!subject
             };
 
             // Use Sequelize.where with LOWER for filtering
