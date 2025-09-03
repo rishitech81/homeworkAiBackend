@@ -16,6 +16,11 @@ const userSubscription = sequelize.define("UserSubscription", {
         "type": DataTypes.STRING,
         "allowNull": true
     },
+    "type": {
+        "type": DataTypes.STRING,
+        "allowNull": true,
+        "enum": [staticFrequency?.BASIC, staticFrequency?.PRO]
+    },
     "activeDate": {
         "type": DataTypes.DATE,
         "allowNull": true

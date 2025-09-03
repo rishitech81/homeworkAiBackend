@@ -1,4 +1,4 @@
-const { Op, fn, col, literal } = require("sequelize");
+const { Op, fn, col, literal, ne } = require("sequelize");
 const moment = require("moment");
 const crypto = require("crypto");
 const bcrypt = require("bcrypt");
@@ -910,6 +910,22 @@ const update = async (req, res) => {
                         "message": staticMessage?.USER_NOT_FOUND
                     });
             } else {
+                if (req?.body?.contactNumber) {
+                    const contactNumberExists = await User.findOne({
+                        "where": {
+                            "contactNumber": req?.body?.contactNumber,
+                            "id": { [Op.ne]: id }
+                        }
+                    });
+                    if (contactNumberExists) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isUpdate": staticStatus?.TRUE,
+                                "message": staticMessage?.CONTACT_NO_EXIST
+                            });
+                    }
+                }
                 const updateResult = await User.update(
                     {
                         "name": req?.body?.userName,
@@ -2198,7 +2214,6 @@ const deleteUser = async (req, res) => {
         });
     }
 };
-
 
 const updateProfilePic = async (req, res) => {
     try {

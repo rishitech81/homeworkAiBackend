@@ -6,5 +6,7 @@ module.exports = {
     "UPCOMING": "upcoming",
     "ACTIVE": "active",
     "EXPIRE": "expire",
+    "BASIC": "go",
+    "PRO": "pro",
     "CHAT_LIMIT": 10
 }

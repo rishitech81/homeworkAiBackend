@@ -5,6 +5,7 @@ const path = require("path");
 const axios = require("axios");
 const pdfParse = require("pdf-parse");
 const xlsx = require("xlsx");
+const { v4: uuidv4 } = require("uuid");
 const officeParser = require("officeparser");
 const mammoth = require("mammoth");
 const Tesseract = require("tesseract.js");
@@ -86,7 +87,6 @@ const processPPT = (filePath, question) => {
     });
 };
 
-
 const processImage = async (filePath, ext, question) => {
     const imageBuffer = fs.readFileSync(filePath);
     const imageBase64 = imageBuffer.toString("base64");
@@ -112,34 +112,56 @@ const processImage = async (filePath, ext, question) => {
     return completion.choices[0].message.content;
 };
 
-const processDiagram = async (filePath, question) => {
-    let extractedText = "";
-    let fullPrompt = question;
+// const processDiagram = async (filePath, question) => {
+//     let extractedText = "";
+//     let fullPrompt = question;
 
-    if (filePath) {
-        const fileData = fs.readFileSync(filePath, "utf-8");
-        extractedText = fileData;
-        fullPrompt = question
-            ? `${question}\n\nFile content:\n${extractedText}`
-            : extractedText;
+//     if (filePath) {
+//         const fileData = fs.readFileSync(filePath, "utf-8");
+//         extractedText = fileData;
+//         fullPrompt = question
+//             ? `${question}\n\nFile content:\n${extractedText}`
+//             : extractedText;
+//     }
+
+//     // if (!fullPrompt) {
+//     //     fullPrompt = "Create a flowchart diagram describing a login authentication system.";
+//     // }
+
+//     const completion = await openai.chat.completions.create({
+//         model: "gpt-4o",
+//         messages: [
+//             {
+//                 role: "user",
+//                 content: `${fullPrompt}\n\nPlease return the diagram in Mermaid.js format if possible.`,
+//             },
+//         ],
+//         max_tokens: 1000,
+//     });
+
+//     return completion.choices[0].message.content;
+// };
+
+const processDiagram = async (question) => {
+    if (!question) {
+        throw new Error("Question (prompt) is required.");
     }
 
-    // if (!fullPrompt) {
-    //     fullPrompt = "Create a flowchart diagram describing a login authentication system.";
-    // }
+    // Create prompt for image generation
+    const prompt = `Create an educational and visually clear diagram or image for: ${question}. 
+    If it's a process, render it as a flowchart-style illustration. 
+    If it's an object (like heart), generate a detailed diagram.`;
 
-    const completion = await openai.chat.completions.create({
-        model: "gpt-4o",
-        messages: [
-            {
-                role: "user",
-                content: `${fullPrompt}\n\nPlease return the diagram in Mermaid.js format if possible.`,
-            },
-        ],
-        max_tokens: 1000,
+    // Generate image using DALL·E
+    const response = await openai.images.generate({
+        model: "dall-e-3",
+        prompt: prompt,
+        n: 1,                // number of images
+        size: "1024x1024",   // image size
     });
 
-    return completion.choices[0].message.content;
+    // Return image URL
+    return response.data[0].url;
 };
 
 const ParaphraserText = async (question) => {
@@ -827,7 +849,6 @@ const generate = async (req, res) => {
 
         // Subscription and chat limit check
         const subscriptionUsed = await User.findOne({ where: { id: userId } });
-        // console.log("Subscription Used:", subscriptionUsed?.useSubscription);
         if (!await checkUserLimit(subscriptionUsed, userId)) {
             return res.status(staticStatusCode?.ok).json({
                 status: staticStatus?.FALSE,
@@ -835,6 +856,23 @@ const generate = async (req, res) => {
             });
         }
 
+        // ✅ Subscription type validation
+        let activeSubscription = await UserSubscription.findOne({ where: { userId: userId, status: staticFrequency.ACTIVE } });
+        if (activeSubscription) {
+            if (activeSubscription?.type === "go") {
+                if (type && type !== "default") {
+                    return res.status(staticStatusCode?.ok).json({
+                        status: staticStatus?.FALSE,
+                        message: "Please upgrade your subscription"
+                    });
+                }
+            } else if (activeSubscription?.type !== "pro") {
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.FALSE,
+                    message: "Invalid subscription type"
+                });
+            }
+        }
         // File handling
         let content = null;
         if (req.file) {
@@ -843,9 +881,9 @@ const generate = async (req, res) => {
             content = await extractContent(req.file.path, ext);
         }
 
-        // Task handler map
+        // Task handler map (only for Pro users)
         const taskHandlers = {
-            diagramgenerator: () => processDiagram(attachedFileModifiedPath, question),
+            diagramgenerator: () => processDiagram(question),
             paraphraser: () => ParaphraserText(question),
             essaygrader: () => gradeEssay(question),
             essaychecker: () => checkEssay(question),
@@ -878,11 +916,20 @@ const generate = async (req, res) => {
             graph: () => provideAns(buildPrompt("graph", question)),
         };
 
-        // Run the matched handler or fallback
-        if (taskHandlers[type]) {
-            answer = await taskHandlers[type]();
-        } else {
-            answer = await handleFileOrPrompt(req.file, question);
+        // ✅ go users → plain question only
+
+        if (activeSubscription?.type === "go") {
+            answer = await handleFileOrPrompt(null, question);
+        }
+        // ✅ Pro users → allow type-based handlers
+        else if (activeSubscription?.type === "pro") {
+            if (taskHandlers[type]) {
+                answer = await taskHandlers[type]();
+            } else {
+                answer = await handleFileOrPrompt(req.file, question);
+            }
+        }else{
+            answer = await handleFileOrPrompt(null, question);
         }
 
         // Save chat history
@@ -1055,55 +1102,102 @@ const saveChat = async (req, res) => {
         if (req?.user && req?.user?.userType === staticUser?.USER) {
             const chatId = req?.body?.chatId;
             const subjectId = req?.body?.chapterId;
-            const chat = await ChatHistory.findOne({ "where": { "id": chatId } });
-            if (!chat) {
-                return res.status(staticStatusCode?.ok)
-                    .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.CHAT_NOT_FOUND
-                    });
-            } else {
-                const updateChatHistory = await ChatHistory.update({
-                    "subjectId": subjectId,
-                    "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
-                }, { "where": { "id": chatId } });
 
-                const saveChatData = await SaveChat.create({
-                    "id": crypto.randomBytes(6).toString("hex"),
-                    "userId": req?.user?.id,
-                    "chatId": chatId,
-                    "subjectId": subjectId,
-                    "chatData": req?.body?.chatData,
-                    "notes": req?.body?.title,
-                    "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
+            const chat = await ChatHistory.findOne({ where: { id: chatId } });
+            if (!chat) {
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.FALSE,
+                    message: staticMessage?.CHAT_NOT_FOUND
                 });
-                if (saveChatData && updateChatHistory[0] > 0) {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.TRUE,
-                            "message": staticMessage?.CHAT_SAVE
-                        });
-                } else {
-                    return res.status(staticStatusCode?.ok)
-                        .json({
-                            "status": staticStatus?.FALSE,
-                            "message": staticMessage?.CHAT_NOT_SAVE
-                        });
+            }
+
+            // ✅ chatData is an array
+            let chatData = req?.body?.chatData || [];
+
+            if (Array.isArray(chatData) && chatData.length > 0) {
+                for (let i = 0; i < chatData.length; i++) {
+                    if (chatData[i]?.imageUrl) {
+                        try {
+                            const response = await axios({
+                                url: chatData[i].imageUrl,
+                                method: "GET",
+                                responseType: "stream"
+                            });
+
+                            // Ensure directory exists
+                            const dirPath = path.join(__dirname, "../images/chatImages");
+                            if (!fs.existsSync(dirPath)) {
+                                fs.mkdirSync(dirPath, { recursive: true });
+                            }
+
+                            // Generate unique file name
+                            const ext = path.extname(new URL(chatData[i].imageUrl).pathname) || ".png";
+                            const fileName = `chatImg_${uuidv4()}${ext}`;
+                            const savePath = path.join(dirPath, fileName);
+
+                            const writer = fs.createWriteStream(savePath);
+                            response.data.pipe(writer);
+
+                            await new Promise((resolve, reject) => {
+                                writer.on("finish", resolve);
+                                writer.on("error", reject);
+                            });
+
+                            // ✅ Replace URL with server path
+                            chatData[i].imageUrl = `${envImageUrl}images/chatImages/${fileName}`;
+                        } catch (err) {
+                            console.error("Image download failed:", err.message);
+                            return res.status(staticStatusCode?.ok).json({
+                                status: staticStatus?.FALSE,
+                                message: "One or more chat images could not be downloaded"
+                            });
+                        }
+                    }
                 }
             }
-        } else {
-            return res.status(staticStatusCode?.unauthorized)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.UNAUTHORIZED
+
+            // ✅ Update chat history
+            await ChatHistory.update(
+                {
+                    subjectId: subjectId,
+                    updatedAt: moment().format("YYYY-MM-DD HH:mm:ss")
+                },
+                { where: { id: chatId } }
+            );
+
+            // ✅ Save chat
+            const saveChatData = await SaveChat.create({
+                id: crypto.randomBytes(6).toString("hex"),
+                userId: req?.user?.id,
+                chatId: chatId,
+                subjectId: subjectId,
+                chatData: chatData, // full array saved
+                notes: req?.body?.title,
+                createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
+            });
+
+            if (saveChatData) {
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.TRUE,
+                    message: staticMessage?.CHAT_SAVE
                 });
+            } else {
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.FALSE,
+                    message: staticMessage?.CHAT_NOT_SAVE
+                });
+            }
+        } else {
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED
+            });
         }
     } catch (error) {
-        return res.status(staticStatusCode?.InternalServerError)
-            .json({
-                "status": staticStatus?.FALSE,
-                "message": `${error}`
-            });
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`
+        });
     }
 };
 
@@ -1372,62 +1466,26 @@ const generateImage = async (req, res) => {
                         "message": "Subject is required."
                     });
             } else {
-                // const subscription = await UserSubscription.findOne({
-                //     "where": { "userId": req?.user?.id, "status": staticFrequency?.ACTIVE }
-                // });
-                // if (!subscription) {
-                //     return res.status(staticStatusCode?.ok)
-                //         .json({
-                //             "status": staticStatus?.FALSE,
-                //             "message": staticMessage?.NO_ACTIVE_SUBSCRIPTION
-                //         });
-                // }
-
-                // // Check tokens
-                // if (subscription.tokensBalance <= 0) {
-                //     return res.status(staticStatusCode?.ok)
-                //         .json({
-                //             "status": staticStatus?.FALSE,
-                //             "message": staticMessage?.NOT_ENOUGH_TOKENS
-                //         });
-                // }
                 const prompt = `An educational, visually engaging image representing the subject of ${subject}, with classroom-themed elements.`;
 
-                const imageUrls = [];
+                // const imageUrls = [];
 
-                for (let i = 0; i < 4; i++) {
-                    const response = await openai.images.generate({
-                        "model": "dall-e-3",
-                        "prompt": prompt,
-                        "n": 1,
-                        "size": "1024x1024",
-                    });
+                // for (let i = 0; i < 4; i++) {
+                const response = await openai.images.generate({
+                    "model": "dall-e-3",
+                    "prompt": prompt,
+                    "n": 1,
+                    "size": "1024x1024",
+                });
 
-                    imageUrls.push(response.data[0].url);
-                }
+                // imageUrls.push(response.data[0].url);
+                // }
 
-                if (imageUrls?.length > staticStatus?.ZERO) {
-                    // let usedStorageMB = 0;
-                    // for (let url of imageUrls) {
-                    //     const response = await axios.head(url);
-                    //     let sizeBytes = parseInt(response.headers['content-length'] || "0", 10);
-                    //     usedStorageMB += sizeBytes / (1024 * 1024); // fetch actual Content-Length
-                    // }
-
-                    // let currentStorageMB = parseFloat(subscription?.storage);
-                    // let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
-
-                    // await UserSubscription.update(
-                    //     {
-                    //         "storage": newStorageMB.toFixed(2),
-                    //         "tokensBalance": subscription?.tokensBalance - 1
-                    //     },
-                    //     { "where": { "id": subscription?.id } }
-                    // );
+                if (response?.data && response?.data.length > 0) {
                     return res.status(staticStatusCode?.ok)
                         .json({
                             "status": staticStatus?.TRUE,
-                            "message": imageUrls
+                            "message": response.data[0].url
                         });
 
                 } else {

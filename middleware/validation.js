@@ -98,6 +98,11 @@ const validateSubscription = async (data) => {
                 .lowercase()
                 .label("Frequency"),
 
+            "type": Joi.string()
+                .trim()
+                .lowercase()
+                .label("Type"),
+
             "currency": Joi.string()
                 .trim()
                 .label("Currency"),
@@ -155,6 +160,11 @@ const validateUserSubscription = async (data) => {
                 .trim()
                 .required()
                 .label("Subscription id"),
+
+            "type": Joi.string()
+                .trim()
+                .lowercase()
+                .label("Type"),
 
             "activeDate": Joi.date()
                 .required()

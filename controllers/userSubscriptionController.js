@@ -78,6 +78,7 @@ const create = async (req, res) => {
                 "id": id,
                 "userId": req?.user?.id,
                 "subscriptionId": existSubscription?.id,
+                "type": existSubscription?.type,
                 "activeDate": activeDate.format("YYYY-MM-DD HH:mm:ss"),
                 "expireDate": expireDate.format("YYYY-MM-DD HH:mm:ss"),
                 "durationInDays": durationInDays,
@@ -155,7 +156,7 @@ const getPurchaseSubscription = async (req, res) => {
                         {
                             "model": Subscription,
                             "as": "Subscription",
-                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features", "tokensBalance", "storage"]
+                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features", "tokensBalance", "storage", "type"]
                         }
                     ],
                     "offset": parseInt(offset),
@@ -183,7 +184,7 @@ const getPurchaseSubscription = async (req, res) => {
                         {
                             "model": Subscription,
                             "as": "Subscription",
-                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features", "tokensBalance", "storage"]
+                            "attributes": ["id", "title", "description", "price", "frequency", "currency", "features", "tokensBalance", "storage", "type"]
                         }
                     ]
                 });

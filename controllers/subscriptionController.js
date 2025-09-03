@@ -26,6 +26,7 @@ const create = async (req, res) => {
                 "currency": req?.body?.currency,
                 "features": req?.body?.features,
                 "tokensBalance": req?.body?.tokensBalance,
+                "type": req?.body?.type,
                 "storage": req?.body?.storage,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
@@ -38,7 +39,7 @@ const create = async (req, res) => {
                         "message": validation?.message
                     });
             } else {
-                const existSubscription = await Subscription.findOne({ "where": { "title": subscriptionData.title } });
+                const existSubscription = await Subscription.findOne({ "where": { "title": subscriptionData?.title, "type": subscriptionData?.type } });
                 if (existSubscription && Object?.keys(existSubscription)?.length > staticStatus?.ZERO) {
                     return res.status(staticStatusCode?.ok)
                         .json({
@@ -90,6 +91,7 @@ const getAll = async (req, res) => {
                 whereSubscription[Op.or] = [
                     { "title": { [Op.like]: `%${search}%` } },
                     { "price": { [Op.like]: `%${search}%` } },
+                    { "type": { [Op.like]: `%${search}%` } },
                     { "frequency": { [Op.like]: `%${search}%` } },
                     { "tokensBalance": { [Op.like]: `%${search}%` } },
                     { "storage": { [Op.like]: `%${search}%` } }

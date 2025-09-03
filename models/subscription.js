@@ -46,6 +46,11 @@ const Subscription = sequelize.define("Subscription", {
       this.setDataValue("features", JSON.stringify(value));
     }
   },
+  "type": {
+    "type": DataTypes.STRING,
+    "allowNull": true,
+    "enum": [staticFrequency?.BASIC, staticFrequency?.PRO]
+  },
   "isActive": {
     "type": DataTypes.BOOLEAN,
     "allowNull": true,
