@@ -856,7 +856,7 @@ const generate = async (req, res) => {
             });
         }
 
-        // ✅ Subscription type validation
+        // Subscription type validation
         let activeSubscription = await UserSubscription.findOne({ where: { userId: userId, status: staticFrequency.ACTIVE } });
         if (activeSubscription) {
             if (activeSubscription?.type === "go") {
@@ -916,12 +916,12 @@ const generate = async (req, res) => {
             graph: () => provideAns(buildPrompt("graph", question)),
         };
 
-        // ✅ go users → plain question only
+        // go users → plain question only
 
         if (activeSubscription?.type === "go") {
-            answer = await handleFileOrPrompt(null, question);
+            answer = await handleFileOrPrompt(req.file, question);
         }
-        // ✅ Pro users → allow type-based handlers
+        // Pro users → allow type-based handlers
         else if (activeSubscription?.type === "pro") {
             if (taskHandlers[type]) {
                 answer = await taskHandlers[type]();
@@ -929,7 +929,7 @@ const generate = async (req, res) => {
                 answer = await handleFileOrPrompt(req.file, question);
             }
         }else{
-            answer = await handleFileOrPrompt(null, question);
+            answer = await handleFileOrPrompt(req.file, question);
         }
 
         // Save chat history
@@ -1111,7 +1111,7 @@ const saveChat = async (req, res) => {
                 });
             }
 
-            // ✅ chatData is an array
+            // chatData is an array
             let chatData = req?.body?.chatData || [];
 
             if (Array.isArray(chatData) && chatData.length > 0) {
@@ -1143,7 +1143,7 @@ const saveChat = async (req, res) => {
                                 writer.on("error", reject);
                             });
 
-                            // ✅ Replace URL with server path
+                            // Replace URL with server path
                             chatData[i].imageUrl = `${envImageUrl}images/chatImages/${fileName}`;
                         } catch (err) {
                             console.error("Image download failed:", err.message);
@@ -1156,7 +1156,7 @@ const saveChat = async (req, res) => {
                 }
             }
 
-            // ✅ Update chat history
+            // Update chat history
             await ChatHistory.update(
                 {
                     subjectId: subjectId,
@@ -1165,7 +1165,7 @@ const saveChat = async (req, res) => {
                 { where: { id: chatId } }
             );
 
-            // ✅ Save chat
+            // Save chat
             const saveChatData = await SaveChat.create({
                 id: crypto.randomBytes(6).toString("hex"),
                 userId: req?.user?.id,

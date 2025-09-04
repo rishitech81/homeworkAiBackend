@@ -26,8 +26,8 @@ if (dbConnect) {
 
 const cron = require("node-cron");
 const moment = require("moment");
-const { Op } = require("sequelize");
-const { Otp, UserSubscription } = require("./models/indexModel");
+const { Op, Sequelize } = require("sequelize");
+const { Otp, UserSubscription, User } = require("./models/indexModel");
 const staticFrequency = require("./static/frequency");
 const staticStatus = require("./static/status");
 
@@ -52,41 +52,69 @@ cron.schedule("* * * * *", async () => {
   try {
     const today = moment().startOf("day").format("YYYY-MM-DD HH:mm:ss");
     const tomorrow = moment().add(1, "days").startOf("day").format("YYYY-MM-DD HH:mm:ss");
-    // Update active subscriptions
-    await UserSubscription.update(
+
+    // Activate subscriptions
+    const [activeCount] = await UserSubscription.update(
       {
-        "status": staticFrequency?.ACTIVE,
-        "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
+        status: staticFrequency?.ACTIVE,
+        updatedAt: moment().format("YYYY-MM-DD HH:mm:ss")
       },
       {
-        "where": {
-          "activeDate": {
-            [Op.between]: [today, tomorrow]
-          }
+        where: {
+          activeDate: { [Op.between]: [today, tomorrow] }
         }
       }
     );
 
-    // Update expired subscriptions
-    await UserSubscription.update(
+    if (activeCount > 0) {
+      await User.update(
+        { useSubscription: true },
+        {
+          where: {
+            id: {
+              [Op.in]: Sequelize.literal(
+                `(SELECT userId FROM UserSubscriptions WHERE status='${staticFrequency?.ACTIVE}')`
+              )
+            }
+          }
+        }
+      );
+    }
+
+    //  Expire subscriptions
+    const [expireCount] = await UserSubscription.update(
       {
-        "status": staticFrequency?.EXPIRE,
-        "expire": staticStatus?.TRUE,
-        "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
+        status: staticFrequency?.EXPIRE,
+        expire: staticStatus?.TRUE,
+        updatedAt: moment().format("YYYY-MM-DD HH:mm:ss")
       },
       {
-        "where": {
-          "expireDate": {
-            [Op.between]: [today, tomorrow]
-          }
+        where: {
+          expireDate: { [Op.between]: [today, tomorrow] }
         }
       }
     );
+
+    if (expireCount > 0) {
+      await User.update(
+        { useSubscription: false },
+        {
+          where: {
+            id: {
+              [Op.in]: Sequelize.literal(
+                `(SELECT userId FROM UserSubscriptions WHERE status='${staticFrequency?.EXPIRE}')`
+              )
+            }
+          }
+        }
+      );
+    }
 
   } catch (error) {
     console.error("[CRON] Error updating subscription statuses:", error);
   }
 });
+
 
 // const axios = require("axios");
 // const envClientId = process.env.CLIENT_ID;
