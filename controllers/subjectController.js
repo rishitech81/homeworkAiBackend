@@ -441,7 +441,7 @@ const update = async (req, res) => {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
             const updateData = {
                 "id": req?.body?.id,
-                "subject": req?.body?.subject?.toLowerCase(),
+                "subject": req?.body?.subject,
                 "updatedAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
             const existing = await Subject.findOne({ "where": { "id": updateData?.id } });

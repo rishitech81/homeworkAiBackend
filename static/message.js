@@ -68,7 +68,7 @@ module.exports = {
     "SUBSCRIPTION_NOT_FOUND": "Subscription not found.",
     "SUBSCRIPTION_DELETE": "Subscription delete successfully.",
     "SUBSCRIPTION_NOT_DELETE": "Subscription not delete.",
-    "NOT_ENOUGH_TOKENS": "You have run out of tokens.",
+    // "NOT_ENOUGH_TOKENS": "You have run out of tokens.",
 
     //USER SUBSCRIPTION
     "NO_ACTIVE_SUBSCRIPTION": "You don't have any active subscription.",
@@ -141,4 +141,7 @@ module.exports = {
     "DYNAMIC_CONTENT_DELETE": "Dynamic content delete successfully.",
     "DYNAMIC_CONTENT_NOT_DELETE": "Dynamic content not delete.",
     "PROVIDE_CONTENT_ID_OR_IDS": "Please provide either `id` or an array of `ids`.",
+
+    "NOT_ENOUGH_TOKENS":"You have not enough tokens to continue this chat",
+    "NOT_ENOUGH_STORAGE": "You have not enough storage to upload this file",
 };

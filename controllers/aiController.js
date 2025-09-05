@@ -859,6 +859,13 @@ const generate = async (req, res) => {
         // Subscription type validation
         let activeSubscription = await UserSubscription.findOne({ where: { userId: userId, status: staticFrequency.ACTIVE } });
         if (activeSubscription) {
+            if (activeSubscription?.tokensBalance !== null && activeSubscription?.tokensBalance <= 0) {
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.FALSE,
+                    message: staticMessage?.NOT_ENOUGH_TOKENS
+                });
+            }
+
             if (activeSubscription?.type === "go") {
                 if (type && type !== "default") {
                     return res.status(staticStatusCode?.ok).json({
@@ -917,23 +924,26 @@ const generate = async (req, res) => {
         };
 
         // go users → plain question only
-
+        let chatId = req?.query?.chatId;
         if (activeSubscription?.type === "go") {
-            answer = await handleFileOrPrompt(req.file, question);
+            answer = await handleFileOrPrompt(req.file, question, chatId);
+
         }
         // Pro users → allow type-based handlers
         else if (activeSubscription?.type === "pro") {
             if (taskHandlers[type]) {
                 answer = await taskHandlers[type]();
             } else {
-                answer = await handleFileOrPrompt(req.file, question);
+                answer = await handleFileOrPrompt(req.file, question, chatId);
+
             }
-        }else{
-            answer = await handleFileOrPrompt(req.file, question);
+        } else {
+            answer = await handleFileOrPrompt(req.file, question, chatId);
+
         }
 
         // Save chat history
-        let chatId = req.query?.chatId;
+        
         if (!chatId) {
             chatId = await createChat(userId, question, answer, attachedFileModifiedPath, subscriptionUsed);
         } else {
@@ -977,16 +987,36 @@ async function checkUserLimit(subscriptionUsed, userId) {
     return count < staticFrequency?.CHAT_LIMIT;
 }
 
-async function handleFileOrPrompt(file, question) {
+async function handleFileOrPrompt(file, question, chatId) {
     if (!file) {
+        // Get previous chat history for context
+        let messages = [];
+
+        if (chatId) {
+            const previousChats = await ChatData.findAll({
+                where: { chatId },
+                order: [["createdAt", "ASC"]],
+                limit: 5 // limit to last 5 Q&A for context
+            });
+            previousChats.forEach(c => {
+                messages.push({ role: "user", content: c.question });
+                messages.push({ role: "assistant", content: c.answer });
+            });
+        }
+
+        // Add current user question
+        messages.push({ role: "user", content: question });
+
         const completion = await openai.chat.completions.create({
             model: "gpt-4o",
-            messages: [{ role: "user", content: question }],
+            messages,
             max_tokens: 1000
         });
+
         return completion.choices[0].message.content;
     }
 
+    // Your existing file handlers remain same
     const filePath = file.path;
     const ext = path.extname(file.originalname).toLowerCase();
     if ([".mp3", ".wav", ".m4a", ".ogg"].includes(ext)) return processAudio(filePath);

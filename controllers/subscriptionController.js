@@ -19,14 +19,14 @@ const create = async (req, res) => {
 
             const subscriptionData = {
                 "id": subscriptionId,
-                "title": req?.body?.title?.toLowerCase(),
+                "title": req?.body?.title,
                 "description": req?.body?.description,
                 "price": req?.body?.price,
                 "frequency": req?.body?.frequency?.toLowerCase(),
                 "currency": req?.body?.currency,
                 "features": req?.body?.features,
                 "tokensBalance": req?.body?.tokensBalance,
-                "type": req?.body?.type,
+                "type": req?.body?.type?.toLowerCase(),
                 "storage": req?.body?.storage,
                 "createdAt": moment().format("YYYY-MM-DD HH:mm:ss")
             };
