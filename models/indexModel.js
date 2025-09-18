@@ -9,6 +9,7 @@ const Subject = require("./subject");
 const UserSubject = require("./userSubject");
 const SaveChat = require("./saveChat");
 const DynamicContent = require("./dynamicContent");
+const UsageHistory = require("./usageHistory");
 // Define associations here
 ChatHistory.belongsTo(User, { "foreignKey": "userId", "as": "User" });
 ChatHistory.belongsTo(UserSubject, { "foreignKey": "subjectId", "as": "UserSubject" });
@@ -32,5 +33,6 @@ module.exports = {
   Subject,
   UserSubject,
   SaveChat,
-  DynamicContent
+  DynamicContent,
+  UsageHistory
 };

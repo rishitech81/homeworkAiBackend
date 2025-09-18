@@ -192,6 +192,9 @@ const validateUserSubscription = async (data) => {
             "expire": Joi.boolean()
                 .label("Expire"),
 
+            "isUpgrade": Joi.boolean()
+                .label("Is Upgrade"),
+
             "createdAt": Joi.date()
                 .label("Created At"),
 

@@ -19,7 +19,7 @@ const staticStatusCode = require("../static/statusCode");
 const staticUser = require("../static/user");
 const staticFrequency = require("../static/frequency");
 
-const { User, ChatHistory, UserSubject, ChatData, SaveChat, UserSubscription } = require("../models/indexModel");
+const { User, ChatHistory, UserSubject, ChatData, SaveChat, UserSubscription, UsageHistory } = require("../models/indexModel");
 
 const env = require("dotenv");
 env.config();
@@ -943,12 +943,12 @@ const generate = async (req, res) => {
         }
 
         // Save chat history
-        
+
         if (!chatId) {
             chatId = await createChat(userId, question, answer, attachedFileModifiedPath, subscriptionUsed);
         } else {
             if (subscriptionUsed?.useSubscription) {
-                await updateSubscriptionUsage(userId, req.file, question, answer);
+                await updateSubscriptionUsage(userId, chatId, req.file, question, answer);
             }
             await continueChat(req, res, chatId, userId, question, answer, attachedFileModifiedPath);
             return;
@@ -1019,7 +1019,7 @@ async function handleFileOrPrompt(file, question, chatId) {
     // Your existing file handlers remain same
     const filePath = file.path;
     const ext = path.extname(file.originalname).toLowerCase();
-    if ([".mp3", ".wav", ".m4a", ".ogg"].includes(ext)) return processAudio(filePath);
+    if ([".mp3", ".wav", ".m4a", ".mp4", ".mpeg", ".mpga", ".webm", ".ogg"].includes(ext)) return processAudio(filePath);
     if (ext === ".pdf") return processPDF(filePath, question);
     if (ext === ".docx") return processDocx(filePath, question);
     if ([".ppt", ".pptx"].includes(ext)) return processPPT(filePath, question);
@@ -1056,13 +1056,13 @@ async function createChat(userId, question, answer, fileUrl, subscriptionUsed) {
     await ChatHistory.update({ todayChatsCount: 1 }, { where: { id: chat.id, userId } });
 
     if (subscriptionUsed?.useSubscription) {
-        await updateSubscriptionUsage(userId, null, question, answer);
+        await updateSubscriptionUsage(userId, chat?.id, fileUrl, question, answer);
     }
 
     await ChatData.create({
         id: crypto.randomBytes(6).toString("hex"),
         userId,
-        chatId: chat.id,
+        chatId: chat?.id,
         question,
         answer,
         file: fileUrl,
@@ -1071,7 +1071,7 @@ async function createChat(userId, question, answer, fileUrl, subscriptionUsed) {
     return chat.id;
 }
 
-async function updateSubscriptionUsage(userId, file, question, answer) {
+async function updateSubscriptionUsage(userId, chatId, file, question, answer) {
     try {
         // 1. Fetch active subscription
         const subscription = await UserSubscription.findOne({
@@ -1089,36 +1089,49 @@ async function updateSubscriptionUsage(userId, file, question, answer) {
         let fileSizeBytes = file ? file.size : 0;
         let answerSizeBytes = Buffer.byteLength(answer || "", "utf8");
         let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
-
-        let currentStorageMB = Number(subscription.storage) || 0;
+        usedStorageMB = Number(usedStorageMB.toFixed(2));
+        let currentStorageMB = Number(subscription?.storage) || 0;
         let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
         newStorageMB = Number(newStorageMB.toFixed(2));
-        // 3. Calculate tokens usage (counting question + answer chars without spaces)
+
+        // 3. Calculate tokens usage
         const questionChars = (question || "").replace(/\s+/g, "").length;
         const answerChars = (answer || "").replace(/\s+/g, "").length;
         const usedTokens = questionChars + answerChars;
 
-        let currentTokens = Number(subscription.tokensBalance) || 0;
+        let currentTokens = Number(subscription?.tokensBalance) || 0;
         let newTokensBalance = Math.max(currentTokens - usedTokens, 0);
 
-        // 4. Update subscription in DB
+        // 4. Update subscription
         const [updated] = await UserSubscription.update(
             {
                 storage: newStorageMB,
                 tokensBalance: newTokensBalance
             },
-            { where: { id: subscription.id } }
+            { where: { id: subscription?.id } }
         );
 
         if (updated === 0) {
-            console.error("No rows updated. Check subscription.id:", subscription.id);
+            console.error("No rows updated. Check subscription.id:", subscription?.id);
         }
 
-        // 5. Return results
+        // 5. Insert usage history
+        await UsageHistory.create({
+            id: crypto.randomBytes(6).toString("hex"),
+            userId: userId,
+            chatId: chatId,
+            subscriptionId: subscription.id,
+            usedTokens: usedTokens,
+            usedStorage: usedStorageMB,
+            createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
+        });
+
+        // 6. Return results
         return {
             newStorageMB,
             newTokensBalance,
-            usedTokens
+            usedTokens,
+            usedStorageMB
         };
 
     } catch (error) {

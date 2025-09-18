@@ -46,8 +46,8 @@ const upload = multer({
     "storage": storage,
     fileFilter: function (req, file, cb) {
         if (file.fieldname === "attachedFile") {
-            if (!file.originalname.match(/\.(png|jpg|jpeg|pdf|docx|ppt|pptx|mp3|wav|m4a|ogg|xlsx|csv)$/)) {
-                return cb(new Error("only allow png, jpg, jpeg, pdf, docx, ppt, pptx format"), false);
+            if (!file.originalname.match(/\.(png|jpg|jpeg|pdf|docx|ppt|pptx|mp4|mpeg|mpga|webm|mp3|wav|m4a|ogg|xlsx|csv)$/)) {
+                return cb(new Error("only allow png, jpg, jpeg, pdf, docx, ppt, pptx, mp4, mpeg, mpga, webm, mp3, wav, m4a, ogg, xlsx, csv format"), false);
             }
         } else if (file.fieldname === "profilePic") {
             if (!file.originalname.match(/\.(png|jpg|jpeg)$/)) {

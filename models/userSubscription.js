@@ -39,17 +39,22 @@ const userSubscription = sequelize.define("UserSubscription", {
         "defaultValue": 0
     },
     "storage": {
-        "type": DataTypes.FLOAT,
+        "type": DataTypes.DECIMAL(10, 2),
         "allowNull": true,
     },
     "status": {
         "type": DataTypes.STRING,
         "allowNull": true,
         "validate": {
-            "isIn": [[staticFrequency?.UPCOMING, staticFrequency?.ACTIVE, staticFrequency?.EXPIRE]]
+            "isIn": [[staticFrequency?.UPCOMING, staticFrequency?.ACTIVE, staticFrequency?.EXPIRE, staticFrequency?.UPGRADE]]
         }
     },
     "expire": {
+        "type": DataTypes.BOOLEAN,
+        "allowNull": true,
+        "defaultValue": false
+    },
+    "isUpgrade": {
         "type": DataTypes.BOOLEAN,
         "allowNull": true,
         "defaultValue": false

@@ -938,11 +938,17 @@ const update = async (req, res) => {
                     { "where": { "id": req?.user?.id } }
                 );
                 if (updateResult[0] > 0) {
+                    const updatedUser = await User.findOne(
+                        {
+                            where: { id: req?.user?.id },
+                            attributes: { exclude: ["password"] }
+                        });
                     return res.status(staticStatusCode?.ok)
                         .json({
                             "status": staticStatus?.TRUE,
                             "isUpdate": staticStatus?.TRUE,
-                            "message": staticMessage?.UPDATE_SUCCESS
+                            "message": staticMessage?.UPDATE_SUCCESS,
+                            "data": updatedUser
                         });
                 } else {
                     return res.status(staticStatusCode?.ok)
@@ -1063,11 +1069,11 @@ const getUserDetails = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER) {
             let userId;
-            if (req?.user?.userType === staticUser?.ADMIN) {
-                userId = req.query?.userId;
-            } else {
-                userId = req?.user?.id;
-            }
+            // if (req?.user?.userType === staticUser?.ADMIN) {
+            //     userId = req.query?.userId;
+            // } else {
+            userId = req?.user?.id;
+            // }
             const userData = await User.findOne({
                 "where": { "id": userId },
                 "attributes": { "exclude": ["password"] }
@@ -1762,12 +1768,19 @@ const refreshLogin = async (req, res) => {
                             "message": staticMessage?.SESSION_EXPIRED
                         });
                 } else {
-                    const payload = {
-                        "id": findUser?.id,
-                        "name": findUser?.name,
-                        "email": findUser?.email,
-                        "userType": findUser?.userType
-                    };
+
+                    const findEmailData = await isExistEmail(findUser?.email);
+                    if (findEmailData?.isActive === staticStatus?.FALSE) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isLogin": staticStatus?.TRUE,
+                                "message": staticMessage?.USER_NOT_ACTIVE,
+                                "data": {
+                                    "message": staticMessage?.USER_NOT_FOUND
+                                }
+                            });
+                    }
 
                     const accessTokenSecret = jwt.sign(payload, envAccessToken);
                     await UserToken.update(
@@ -2239,12 +2252,17 @@ const updateProfilePic = async (req, res) => {
                         },
                         { "where": { "id": req?.user?.id } }
                     );
+
                     if (updateResult[0] > 0) {
+                        const updatedUser = await User.findOne({ where: { id: req?.user?.id } });
                         return res.status(staticStatusCode?.ok)
                             .json({
                                 "status": staticStatus?.TRUE,
                                 "isUpdate": staticStatus?.TRUE,
-                                "message": staticMessage?.UPDATE_SUCCESS
+                                "message": staticMessage?.UPDATE_SUCCESS,
+                                "data": {
+                                    "profilePic": updatedUser?.profilePic
+                                }
                             });
                     } else {
                         return res.status(staticStatusCode?.ok)

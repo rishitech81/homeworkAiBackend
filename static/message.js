@@ -144,4 +144,8 @@ module.exports = {
 
     "NOT_ENOUGH_TOKENS":"You have not enough tokens to continue this chat",
     "NOT_ENOUGH_STORAGE": "You have not enough storage to upload this file",
+
+    "USAGE_HISTORY_FETCH":"Usage history fetched successfully",
+    "USAGE_HISTORY_NOT_FETCH":"Usage history not fetched",
+    "CANNOT_DOWNGRADE_SUBSCRIPTION":"You cannot downgrade your current subscription",
 };
