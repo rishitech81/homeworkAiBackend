@@ -1183,17 +1183,14 @@ async function updateSubscriptionUsage(userId, chatId, file, question, answer) {
 
         // 2. Calculate storage usage
         const fileSizeBytes = await getFileSize(file);
-        console.log("File Size (Bytes):", fileSizeBytes);
 
         const answerSizeBytes = Buffer.byteLength(answer || "", "utf8");
         let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
         usedStorageMB = Number(usedStorageMB.toFixed(2));
-        console.log("Used Storage (MB):", usedStorageMB);
 
         const currentStorageMB = Number(subscription?.storage) || 0;
         let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
         newStorageMB = Number(newStorageMB.toFixed(2));
-        console.log("New Storage (MB):", newStorageMB);
 
         // 3. Calculate tokens usage
         const questionChars = (question || "").replace(/\s+/g, "").length;

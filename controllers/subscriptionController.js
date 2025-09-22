@@ -82,6 +82,7 @@ const create = async (req, res) => {
 
 const getAll = async (req, res) => {
     try {
+        // Check user authentication & type
         if (!req?.user || !(req.user.userType === staticUser.ADMIN || req.user.userType === staticUser.USER)) {
             return res.status(staticStatusCode.unauthorized).json({
                 status: staticStatus.FALSE,
@@ -92,8 +93,8 @@ const getAll = async (req, res) => {
         const { page = 1, limit = 10, search, filter } = req.query;
         const offset = (page - 1) * limit;
 
+        // Build subscription query
         const whereSubscription = {};
-
         if (search) {
             whereSubscription[Op.or] = [
                 { title: { [Op.like]: `%${search}%` } },
@@ -105,15 +106,16 @@ const getAll = async (req, res) => {
             ];
         }
 
+        // Filter by active status
         if (req.user.userType === staticUser.ADMIN) {
             if (filter === "true" || filter === "false") {
                 whereSubscription.isActive = filter === "true";
             }
         } else {
-            // For USERS, always filter active subscriptions
-            whereSubscription.isActive = true;
+            whereSubscription.isActive = true; // USERS see only active subscriptions
         }
 
+        // Fetch subscriptions
         const subscriptionData = await Subscription.findAndCountAll({
             where: whereSubscription,
             offset: parseInt(offset),
@@ -121,9 +123,9 @@ const getAll = async (req, res) => {
             order: [["createdAt", "DESC"]]
         });
 
+        // Get user’s active subscription
         let activeUserSubscriptionId = null;
         if (req.user.userType === staticUser.USER) {
-            // Fetch user's active subscription
             const activeUserSubscription = await UserSubscription.findOne({
                 where: {
                     userId: req.user.id,
@@ -134,20 +136,42 @@ const getAll = async (req, res) => {
             if (activeUserSubscription) activeUserSubscriptionId = activeUserSubscription.subscriptionId;
         }
 
-        // Add extra field to indicate active subscription for this user
+        // Map subscriptions, parse features & mark active for user
         const rowsWithActiveFlag = subscriptionData.rows.map(sub => {
+            let featuresArray = [];
+            if (sub.features) {
+                if (typeof sub.features === "string") {
+                    // Try to parse JSON string
+                    try {
+                        featuresArray = JSON.parse(sub.features);
+                        if (!Array.isArray(featuresArray)) featuresArray = [featuresArray];
+                    } catch (err) {
+                        // Fallback: just return string as single element
+                        featuresArray = [sub.features];
+                    }
+                } else if (Array.isArray(sub.features)) {
+                    // Already an array
+                    featuresArray = sub.features;
+                } else {
+                    // Other type (number, object), convert to string
+                    featuresArray = [String(sub.features)];
+                }
+            }
+
             return {
                 ...sub.dataValues,
+                features: featuresArray,
                 isActiveForThisUser: activeUserSubscriptionId === sub.id
             };
         });
 
+        // Send response
         if (subscriptionData?.count > 0) {
             return res.status(staticStatusCode.ok).json({
                 status: staticStatus.TRUE,
                 message: staticMessage.SUBSCRIPTIONS_FOUND,
                 page: parseInt(page),
-                totalRows: subscriptionData?.count,
+                totalRows: subscriptionData.count,
                 rows: rowsWithActiveFlag
             });
         } else {
