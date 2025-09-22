@@ -1781,7 +1781,12 @@ const refreshLogin = async (req, res) => {
                                 }
                             });
                     }
-
+                    const payload = {
+                        "id": findEmailData?.id,
+                        "name": findEmailData?.name,
+                        "email": findEmailData?.email,
+                        "userType": findEmailData?.userType
+                    };
                     const accessTokenSecret = jwt.sign(payload, envAccessToken);
                     await UserToken.update(
                         { "accessToken": accessTokenSecret },

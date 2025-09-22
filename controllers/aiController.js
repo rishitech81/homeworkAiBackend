@@ -1071,6 +1071,102 @@ async function createChat(userId, question, answer, fileUrl, subscriptionUsed) {
     return chat.id;
 }
 
+// async function updateSubscriptionUsage(userId, chatId, file, question, answer) {
+//     try {
+//         // 1. Fetch active subscription
+//         const subscription = await UserSubscription.findOne({
+//             where: {
+//                 userId: userId,
+//                 status: staticFrequency?.ACTIVE
+//             }
+//         });
+
+//         if (!subscription) {
+//             throw new Error("No active subscription found for this user.");
+//         }
+
+//         // 2. Calculate storage usage
+//         let fileSizeBytes = file ? file.size : 0;
+//         console.log("File Size (Bytes):", file.size);
+//         let answerSizeBytes = Buffer.byteLength(answer || "", "utf8");
+//         let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
+//         console.log("Used Storage (MB):", usedStorageMB);
+//         usedStorageMB = Number(usedStorageMB.toFixed(2));
+//         console.log("Used Storage (MB) after rounding:", usedStorageMB);
+//         let currentStorageMB = Number(subscription?.storage) || 0;
+//         console.log("Current Storage (MB):", currentStorageMB);
+//         let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
+//         console.log("New Storage (MB):", newStorageMB);
+//         newStorageMB = Number(newStorageMB.toFixed(2));
+//         console.log("New Storage (MB) after rounding:", newStorageMB);
+//         // 3. Calculate tokens usage
+//         const questionChars = (question || "").replace(/\s+/g, "").length;
+//         const answerChars = (answer || "").replace(/\s+/g, "").length;
+//         const usedTokens = questionChars + answerChars;
+
+//         let currentTokens = Number(subscription?.tokensBalance) || 0;
+//         let newTokensBalance = Math.max(currentTokens - usedTokens, 0);
+
+//         // 4. Update subscription
+//         const [updated] = await UserSubscription.update(
+//             {
+//                 storage: newStorageMB,
+//                 tokensBalance: newTokensBalance
+//             },
+//             { where: { id: subscription?.id } }
+//         );
+
+//         if (updated === 0) {
+//             console.error("No rows updated. Check subscription.id:", subscription?.id);
+//         }
+
+//         // 5. Insert usage history
+//         await UsageHistory.create({
+//             id: crypto.randomBytes(6).toString("hex"),
+//             userId: userId,
+//             chatId: chatId,
+//             subscriptionId: subscription.id,
+//             usedTokens: usedTokens,
+//             usedStorage: usedStorageMB,
+//             createdAt: moment().format("YYYY-MM-DD HH:mm:ss")
+//         });
+
+//         // 6. Return results
+//         return {
+//             newStorageMB,
+//             newTokensBalance,
+//             usedTokens,
+//             usedStorageMB
+//         };
+
+//     } catch (error) {
+//         console.error("Error updating subscription usage:", error.message);
+//         throw error;
+//     }
+// }
+
+async function getFileSize(file) {
+    if (file && file.size) return file.size;
+
+    if (typeof file === "string") {
+        try {
+            // Remove host part if it's a URL
+            let filePath = file.startsWith("http") ? new URL(file).pathname : file;
+            // Remove leading slash from pathname
+            if (filePath.startsWith("/")) filePath = filePath.slice(1);
+            // Resolve to backend folder (adjust ".." based on __dirname)
+            const absolutePath = path.join(__dirname, "..", filePath);
+            const stats = await fs.promises.stat(absolutePath);
+            return stats.size;
+        } catch (err) {
+            console.error("Error reading file size from path:", err.message);
+            return 0;
+        }
+    }
+
+    return 0;
+}
+
 async function updateSubscriptionUsage(userId, chatId, file, question, answer) {
     try {
         // 1. Fetch active subscription
@@ -1086,21 +1182,26 @@ async function updateSubscriptionUsage(userId, chatId, file, question, answer) {
         }
 
         // 2. Calculate storage usage
-        let fileSizeBytes = file ? file.size : 0;
-        let answerSizeBytes = Buffer.byteLength(answer || "", "utf8");
+        const fileSizeBytes = await getFileSize(file);
+        console.log("File Size (Bytes):", fileSizeBytes);
+
+        const answerSizeBytes = Buffer.byteLength(answer || "", "utf8");
         let usedStorageMB = (fileSizeBytes + answerSizeBytes) / (1024 * 1024);
         usedStorageMB = Number(usedStorageMB.toFixed(2));
-        let currentStorageMB = Number(subscription?.storage) || 0;
+        console.log("Used Storage (MB):", usedStorageMB);
+
+        const currentStorageMB = Number(subscription?.storage) || 0;
         let newStorageMB = Math.max(currentStorageMB - usedStorageMB, 0);
         newStorageMB = Number(newStorageMB.toFixed(2));
+        console.log("New Storage (MB):", newStorageMB);
 
         // 3. Calculate tokens usage
         const questionChars = (question || "").replace(/\s+/g, "").length;
         const answerChars = (answer || "").replace(/\s+/g, "").length;
         const usedTokens = questionChars + answerChars;
 
-        let currentTokens = Number(subscription?.tokensBalance) || 0;
-        let newTokensBalance = Math.max(currentTokens - usedTokens, 0);
+        const currentTokens = Number(subscription?.tokensBalance) || 0;
+        const newTokensBalance = Math.max(currentTokens - usedTokens, 0);
 
         // 4. Update subscription
         const [updated] = await UserSubscription.update(
@@ -1308,10 +1409,11 @@ const continueChat = async (req, res, chatId, userId, question, answer, attached
 const countChat = async (req, res) => {
     try {
         if (req?.user && req?.user?.userType === staticUser?.ADMIN) {
-            const { startDate, endDate, page, limit } = req?.query;
+            const { startDate, endDate, page, limit, search } = req?.query;
 
             const whereClause = {};
 
+            // Date range filter
             if (startDate && endDate) {
                 whereClause.createdAt = {
                     [Op.between]: [
@@ -1319,68 +1421,77 @@ const countChat = async (req, res) => {
                         moment(endDate, "DD/MM/YYYY").endOf("day").toDate()
                     ]
                 };
-            } else {
-                whereClause
             }
 
+            // Pagination
             const offset = (parseInt(page) - 1) * parseInt(limit);
 
+            // Include search filter for user email or name
+            const includeCondition = {
+                model: User,
+                as: "User",
+                attributes: ["name", "email"]
+            };
+
+            if (search) {
+                includeCondition.where = {
+                    [Op.or]: [
+                        { name: { [Op.like]: `%${search}%` } },
+                        { email: { [Op.like]: `%${search}%` } }
+                    ]
+                };
+            }
+
+            // Query prompts
             const userPrompt = await ChatHistory.findAll({
-                "where": whereClause,
-                "attributes": [
+                where: whereClause,
+                attributes: [
                     "userId",
                     [sequelize.fn("COUNT", sequelize.col("ChatHistory.id")), "promptCount"],
                     [sequelize.fn("MAX", sequelize.col("ChatHistory.createdAt")), "lastPromptAt"]
                 ],
-                "include": [
-                    {
-                        "model": User,
-                        "as": "User",
-                        "attributes": ["name", "email"]
-                    }
-                ],
-                "group": ["ChatHistory.userId", "User.id", "User.name", "User.email"],
-                "order": [[sequelize.fn("MAX", sequelize.col("ChatHistory.createdAt")), "DESC"]],
-                "limit": parseInt(limit),
-                "offset": offset,
-                "raw": true,
-                "nest": true
+                include: [includeCondition],
+                group: ["ChatHistory.userId", "User.id", "User.name", "User.email"],
+                order: [[sequelize.fn("MAX", sequelize.col("ChatHistory.createdAt")), "DESC"]],
+                limit: parseInt(limit),
+                offset: offset,
+                raw: true,
+                nest: true
             });
 
+            // Count total unique users (with same filters)
             const totalUsers = await ChatHistory.count({
-                "distinct": true,
-                "col": "userId",
-                "where": whereClause
+                distinct: true,
+                col: "userId",
+                where: whereClause,
+                include: search ? [includeCondition] : []
             });
+
             if (userPrompt && userPrompt.length > staticStatus?.ZERO) {
-                return res.status(staticStatusCode?.ok)
-                    .json({
-                        "status": staticStatus?.TRUE,
-                        "message": staticMessage?.PROMPTS_ARE_FOUND,
-                        "page": parseInt(page),
-                        "totalRows": totalUsers,
-                        "rows": userPrompt
-                    });
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.TRUE,
+                    message: staticMessage?.PROMPTS_ARE_FOUND,
+                    page: parseInt(page),
+                    totalRows: totalUsers,
+                    rows: userPrompt
+                });
             } else {
-                return res.status(staticStatusCode?.ok)
-                    .json({
-                        "status": staticStatus?.FALSE,
-                        "message": staticMessage?.PROMPTS_ARE_NOT_FOUND
-                    });
+                return res.status(staticStatusCode?.ok).json({
+                    status: staticStatus?.FALSE,
+                    message: staticMessage?.PROMPTS_ARE_NOT_FOUND
+                });
             }
         } else {
-            return res.status(staticStatusCode?.unauthorized)
-                .json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.UNAUTHORIZED
-                });
+            return res.status(staticStatusCode?.unauthorized).json({
+                status: staticStatus?.FALSE,
+                message: staticMessage?.UNAUTHORIZED
+            });
         }
     } catch (error) {
-        return res.status(staticStatusCode?.InternalServerError)
-            .json({
-                "status": staticStatus?.FALSE,
-                "message": `${error}`
-            });
+        return res.status(staticStatusCode?.InternalServerError).json({
+            status: staticStatus?.FALSE,
+            message: `${error}`
+        });
     }
 };
 

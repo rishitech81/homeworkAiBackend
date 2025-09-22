@@ -5,9 +5,10 @@ const crypto = require("crypto");
 const staticMessage = require("../static/message");
 const staticStatus = require("../static/status");
 const staticStatusCode = require("../static/statusCode");
+const staticFrequency = require("../static/frequency");
 const staticUser = require("../static/user");
 
-const { Subscription } = require("../models/indexModel");
+const { Subscription, UserSubscription } = require("../models/indexModel");
 
 const { validateSubscription } = require("../middleware/validation");
 
@@ -81,61 +82,87 @@ const create = async (req, res) => {
 
 const getAll = async (req, res) => {
     try {
-        if (req?.user && (req?.user?.userType === staticUser?.ADMIN || req?.user?.userType === staticUser?.USER)) {
-            const { page, limit, search, filter } = req.query;
-            const offset = (page - 1) * limit;
-
-            const whereSubscription = {};
-
-            if (search) {
-                whereSubscription[Op.or] = [
-                    { "title": { [Op.like]: `%${search}%` } },
-                    { "price": { [Op.like]: `%${search}%` } },
-                    { "type": { [Op.like]: `%${search}%` } },
-                    { "frequency": { [Op.like]: `%${search}%` } },
-                    { "tokensBalance": { [Op.like]: `%${search}%` } },
-                    { "storage": { [Op.like]: `%${search}%` } }
-                ];
-            }
-            if (req?.user?.userType === staticUser?.ADMIN) {
-                if (filter === "true" || filter === "false") {
-                    whereSubscription.isActive = filter === "true";
-                }
-            } else {
-                // For USERS, always filter active subscriptions
-                whereSubscription.isActive = true;
-            }
-            const subscriptionData = await Subscription.findAndCountAll({
-                "where": whereSubscription,
-                "offset": parseInt(offset),
-                "limit": parseInt(limit),
-                "order": [["createdAt", "DESC"]]
-            });
-
-            if (subscriptionData?.count > 0) {
-                return res.status(staticStatusCode?.ok).json({
-                    "status": staticStatus?.TRUE,
-                    "message": staticMessage?.SUBSCRIPTIONS_FOUND,
-                    "page": parseInt(page),
-                    "totalRows": subscriptionData?.count,
-                    "rows": subscriptionData?.rows
-                });
-            } else {
-                return res.status(staticStatusCode?.ok).json({
-                    "status": staticStatus?.FALSE,
-                    "message": staticMessage?.SUBSCRIPTIONS_NOT_FOUND
-                });
-            }
-        } else {
-            return res.status(staticStatusCode?.unauthorized).json({
-                "status": staticStatus?.FALSE,
-                "message": staticMessage?.UNAUTHORIZED
+        if (!req?.user || !(req.user.userType === staticUser.ADMIN || req.user.userType === staticUser.USER)) {
+            return res.status(staticStatusCode.unauthorized).json({
+                status: staticStatus.FALSE,
+                message: staticMessage.UNAUTHORIZED
             });
         }
+
+        const { page = 1, limit = 10, search, filter } = req.query;
+        const offset = (page - 1) * limit;
+
+        const whereSubscription = {};
+
+        if (search) {
+            whereSubscription[Op.or] = [
+                { title: { [Op.like]: `%${search}%` } },
+                { price: { [Op.like]: `%${search}%` } },
+                { type: { [Op.like]: `%${search}%` } },
+                { frequency: { [Op.like]: `%${search}%` } },
+                { tokensBalance: { [Op.like]: `%${search}%` } },
+                { storage: { [Op.like]: `%${search}%` } }
+            ];
+        }
+
+        if (req.user.userType === staticUser.ADMIN) {
+            if (filter === "true" || filter === "false") {
+                whereSubscription.isActive = filter === "true";
+            }
+        } else {
+            // For USERS, always filter active subscriptions
+            whereSubscription.isActive = true;
+        }
+
+        const subscriptionData = await Subscription.findAndCountAll({
+            where: whereSubscription,
+            offset: parseInt(offset),
+            limit: parseInt(limit),
+            order: [["createdAt", "DESC"]]
+        });
+
+        let activeUserSubscriptionId = null;
+        if (req.user.userType === staticUser.USER) {
+            // Fetch user's active subscription
+            const activeUserSubscription = await UserSubscription.findOne({
+                where: {
+                    userId: req.user.id,
+                    status: staticFrequency.ACTIVE,
+                    expire: false
+                }
+            });
+            if (activeUserSubscription) activeUserSubscriptionId = activeUserSubscription.subscriptionId;
+        }
+
+        // Add extra field to indicate active subscription for this user
+        const rowsWithActiveFlag = subscriptionData.rows.map(sub => {
+            return {
+                ...sub.dataValues,
+                isActiveForThisUser: activeUserSubscriptionId === sub.id
+            };
+        });
+
+        if (subscriptionData?.count > 0) {
+            return res.status(staticStatusCode.ok).json({
+                status: staticStatus.TRUE,
+                message: staticMessage.SUBSCRIPTIONS_FOUND,
+                page: parseInt(page),
+                totalRows: subscriptionData?.count,
+                rows: rowsWithActiveFlag
+            });
+        } else {
+            return res.status(staticStatusCode.ok).json({
+                status: staticStatus.FALSE,
+                message: staticMessage.SUBSCRIPTIONS_NOT_FOUND,
+                rows: rowsWithActiveFlag
+            });
+        }
+
     } catch (error) {
-        return res.status(staticStatusCode?.InternalServerError).json({
-            "status": staticStatus?.FALSE,
-            "message": `${error}`
+        console.error(error);
+        return res.status(staticStatusCode.InternalServerError).json({
+            status: staticStatus.FALSE,
+            message: `${error}`
         });
     }
 };
