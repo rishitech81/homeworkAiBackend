@@ -65,6 +65,11 @@ const user = sequelize.define("User", {
         "allowNull": true,
         "defaultValue": true
     },
+    "isDeleted": {
+        "type": DataTypes.BOOLEAN,
+        "allowNull": true,
+        "defaultValue": false
+    },
     "verifyOtp": {
         "type": DataTypes.BOOLEAN,
         "defaultValue": false

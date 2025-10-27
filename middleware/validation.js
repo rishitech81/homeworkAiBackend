@@ -48,6 +48,9 @@ const validateUser = async (data) => {
             "isActive": Joi.boolean()
                 .label("Is active"),
 
+            "isDeleted": Joi.boolean()
+                .label("Is deleted"),
+
             "createdAt": Joi.date()
                 .label("Created At"),
 

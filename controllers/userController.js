@@ -522,6 +522,19 @@ const userLogin = async (req, res) => {
                                 }
                             });
                     }
+
+                    if (findEmailData?.isDeleted === staticStatus?.TRUE) {
+                        return res.status(staticStatusCode?.ok)
+                            .json({
+                                "status": staticStatus?.FALSE,
+                                "isLogin": staticStatus?.TRUE,
+                                "message": staticMessage?.ACCOUNT_DELETED,
+                                "data": {
+                                    "message": staticMessage?.USER_NOT_FOUND
+                                }
+                            });
+                    }
+
                     const payload = {
                         "id": findEmailData?.id,
                         "name": findEmailData?.name,
@@ -659,6 +672,17 @@ const userLogin = async (req, res) => {
                                 });
                         }
                     } else {
+                        if (findEmailData?.isDeleted === staticStatus?.TRUE) {
+                            return res.status(staticStatusCode?.ok)
+                                .json({
+                                    "status": staticStatus?.FALSE,
+                                    "isLogin": staticStatus?.TRUE,
+                                    "message": staticMessage?.ACCOUNT_DELETED,
+                                    "data": {
+                                        "message": staticMessage?.USER_NOT_FOUND
+                                    }
+                                });
+                        }
                         const checkEmailOrPassword = await existEmailOrPassword(loginData);
                         if (checkEmailOrPassword?.status === staticStatus?.TRUE) {
                             const payload = {
@@ -2161,7 +2185,7 @@ const deleteUser = async (req, res) => {
 
                     [deleteCount] = await User.update(
                         {
-                            isActive: staticStatus.FALSE,
+                            isDeleted: staticStatus.TRUE,
                             updatedAt: moment().format("YYYY-MM-DD HH:mm:ss"),
                         },
                         {
@@ -2201,7 +2225,7 @@ const deleteUser = async (req, res) => {
 
                 const [deleted] = await User.update(
                     {
-                        isActive: staticStatus.FALSE,
+                        isDeleted: staticStatus.TRUE,
                         updatedAt: moment().format("YYYY-MM-DD HH:mm:ss"),
                     },
                     { where: { id } }

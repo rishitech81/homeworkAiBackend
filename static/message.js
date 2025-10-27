@@ -36,7 +36,7 @@ module.exports = {
     "PASSWORD_UPDATE": "Password update successful.",
     "PASSWORD_NOT_UPDATE": "Password not update.",
     "USER_NOT_ACTIVE": "User is not active.",
-
+    "ACCOUNT_DELETED": "The account with this email id has been deleted. Please use a different email id to register yourself",
     "PROVIDE_USER_ID_OR_IDS": "Please provide either `id` or an array of `ids`.",
 
     "OTP_SEND": "OTP send successfully.",
