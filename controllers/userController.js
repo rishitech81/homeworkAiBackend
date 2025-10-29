@@ -672,7 +672,7 @@ const userLogin = async (req, res) => {
                                 });
                         }
                     } else {
-                        if (findEmailData?.isDeleted === staticStatus?.TRUE) {
+                        if (typeUser?.isDeleted === staticStatus?.TRUE) {
                             return res.status(staticStatusCode?.ok)
                                 .json({
                                     "status": staticStatus?.FALSE,

@@ -204,29 +204,16 @@ ${question}
 };
 
 const checkEssay = async (question) => {
-    //const prompt = `
-//You are an essay reviewer. Check the following essay for:
-//- Grammar and punctuation errors
-//- Clarity and coherence
-//- Structure and logical flow
-//- Vocabulary usage
+    const prompt = `
+You are a grammar and spelling checker.
+Check the following essay ONLY for:
+- Grammar mistakes
+- Spelling mistakes
+- Punctuation errors
 
-//Then provide:
-//1. A detailed feedback report (in about 100–150 words)
-//2. A score out of 10 based on overall quality
-
-//Essay:
-//"${question}"
-//`;
-
-const prompt = `
-You are an essay checker. Check the following essay for:
-- Grammar and punctuation errors
-- Clarity and coherence
-- Structure and logical flow
-- Vocabulary usage
-
-Then correct the essay based on above points and provide back corrected same essay
+Then:
+- Correct the essay  (Grammar mistakes, Spelling mistakes, Punctuation errors).
+- Do NOT shorten or expand the essay not add extra line.
 
 Essay:
 "${question}"
